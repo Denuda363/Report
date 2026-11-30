@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Product, ReportEntry, Supplier } from '../types';
+import { getStepIllustration, DiagramPrimitive } from './guideIllustrations';
 
 export interface PdfCompanyProfile {
   name?: string;
@@ -289,13 +290,14 @@ export const exportUserGuideToPdf = (
 
   const pageWidth = 210;
   const pageHeight = 297;
-  const topMargin = 20.5;
-  const bottomMargin = 20.5;
+  const topMargin = 18.5;
+  const bottomMargin = 18.5;
   const bindingMode: GuideBindingMode = options?.bindingMode || 'standard';
   const includeNotesPage = options?.includeNotesPage !== false;
   const versionLabel = options?.versionLabel || 'v3.2.0 Pro';
   const authorName = options?.authorName?.trim() || 'Denuda';
   const authorRole = options?.authorRole?.trim() || 'Penyusun & Developer Aplikasi';
+  const appAccessUrl = 'https://Report-logistik.ai.studio';
 
   const getMargins = (pageNum: number) => {
     // Cover (pageNum === 1) is full-bleed; content pages number from Kata Pengantar (bookPage = pageNum - 1)
@@ -591,9 +593,14 @@ export const exportUserGuideToPdf = (
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.6);
   doc.setTextColor(148, 163, 184);
-  doc.text(`Tanggal Penerbitan: ${printedDate}  •  Oleh ${authorName}`, coverCenterX, coverFooterY + 34.5, {
-    align: 'center'
-  });
+  doc.text(
+    `Tanggal Penerbitan: ${printedDate}  •  Akses: ${appAccessUrl}  •  Oleh ${authorName}`,
+    coverCenterX,
+    coverFooterY + 34.5,
+    {
+      align: 'center'
+    }
+  );
 
   // =========================================================================
   // HALAMAN 1 (PDF Page 2): KATA PENGANTAR (PREFACE)
@@ -647,7 +654,7 @@ export const exportUserGuideToPdf = (
     y += 15;
 
     const prefaceParagraphs = [
-      `Dengan mengucapkan puji syukur ke hadirat Tuhan Yang Maha Esa, Buku Panduan Penggunaan Aplikasi ini disusun oleh ${authorName} selaku ${authorRole} sebagai pedoman standar operasional resmi bagi seluruh staf operasional, admin gudang, dan pengelola persediaan dalam mengoperasikan sistem ${appBrand}.`,
+      `Dengan mengucapkan puji syukur ke hadirat Tuhan Yang Maha Esa, Buku Panduan Penggunaan Aplikasi ini disusun oleh ${authorName} selaku ${authorRole} sebagai pedoman standar operasional resmi bagi seluruh staf operasional, admin gudang, dan pengelola persediaan dalam mengoperasikan sistem ${appBrand} yang dapat diakses secara langsung melalui tautan ${appAccessUrl}.`,
       'Ketepatan pencatatan stok, kecepatan tindak lanjut barang datang, serta pengendalian batas stok minimum (Bottom Stock) merupakan faktor kunci dalam menjaga kelancaran distribusi dan ketersediaan barang. Oleh karena itu, buku panduan ini menghadirkan penjelasan terperinci mulai dari pengenalan arsitektur aplikasi, pengelolaan Master Data, input antrean Daily Report, verifikasi kedatangan barang, pemantauan item Kosong Pabrik, pengamanan akses sistem menggunakan PIN, hingga pencadangan basis data.',
       'Materi dalam buku ini disusun secara sistematis menggunakan bahasa yang jelas agar mudah dipahami, baik oleh pengguna baru pada masa orientasi maupun oleh operator harian sebagai rujukan cepat di meja kerja. Buku ini juga dilengkapi bab khusus Penanganan Masalah (Troubleshooting) untuk membantu tim menyelesaikan kendala operasional maupun teknis secara mandiri dan aman.',
       'Kami berharap buku panduan ini dapat meningkatkan keseragaman prosedur kerja, meminimalkan kesalahan pencatatan, serta mendukung kelancaran aktivitas tim secara menyeluruh. Kritik dan saran yang membangun senantiasa terbuka demi penyempurnaan sistem dan panduan di masa mendatang.'
@@ -828,36 +835,196 @@ export const exportUserGuideToPdf = (
       y += overviewH + 4.5;
     }
 
-    // Steps / Sub-Bab Cards with razor-sharp flush left & right internal edges
+    const hexToRgb = (hex: string): [number, number, number] => {
+      const clean = hex.replace('#', '');
+      const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+      const num = parseInt(full, 16);
+      if (Number.isNaN(num)) return [15, 23, 42];
+      return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    };
+
+    const sanitizePdfLabel = (txt: string) =>
+      txt
+        .replace(/✓/g, 'OK')
+        .replace(/↑\/↓/g, 'Atas/Bawah')
+        .replace(/→/g, '->');
+
+    const drawStepDiagramPdf = (
+      primitives: DiagramPrimitive[],
+      boxX: number,
+      boxY: number,
+      boxW: number,
+      boxH: number
+    ) => {
+      const sx = boxW / 560;
+      const sy = boxH / 112;
+
+      // Outer rounded canvas
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.28);
+      doc.roundedRect(boxX, boxY, boxW, boxH, 1.8, 1.8, 'FD');
+
+      primitives.forEach((p) => {
+        switch (p.type) {
+          case 'rect': {
+            const hasFill = p.fill && p.fill !== 'none';
+            const hasStroke = p.stroke && p.stroke !== 'none';
+            if (hasFill) {
+              const [r, g, b] = hexToRgb(p.fill!);
+              doc.setFillColor(r, g, b);
+            }
+            if (hasStroke) {
+              const [r, g, b] = hexToRgb(p.stroke!);
+              doc.setDrawColor(r, g, b);
+              doc.setLineWidth((p.strokeWidth ?? 1) * 0.25);
+            }
+            const style = hasFill && hasStroke ? 'FD' : hasFill ? 'F' : hasStroke ? 'S' : '';
+            if (style) {
+              const rad = Math.min((p.rx ?? 0) * sx, (p.w * sx) / 2, (p.h * sy) / 2);
+              doc.roundedRect(boxX + p.x * sx, boxY + p.y * sy, p.w * sx, p.h * sy, rad, rad, style);
+            }
+            break;
+          }
+          case 'line': {
+            const [r, g, b] = hexToRgb(p.stroke ?? '#cbd5e1');
+            doc.setDrawColor(r, g, b);
+            doc.setLineWidth((p.strokeWidth ?? 1) * 0.25);
+            doc.line(boxX + p.x1 * sx, boxY + p.y1 * sy, boxX + p.x2 * sx, boxY + p.y2 * sy);
+            break;
+          }
+          case 'arrow': {
+            const [r, g, b] = hexToRgb(p.color ?? '#10b981');
+            doc.setDrawColor(r, g, b);
+            doc.setFillColor(r, g, b);
+            doc.setLineWidth(0.45);
+            const x1 = boxX + p.x1 * sx;
+            const y1 = boxY + p.y1 * sy;
+            const x2 = boxX + p.x2 * sx;
+            const y2 = boxY + p.y2 * sy;
+            doc.line(x1, y1, x2, y2);
+            const angle = Math.atan2(y2 - y1, x2 - x1);
+            const headLen = 1.65;
+            const ax1 = x2 - headLen * Math.cos(angle - Math.PI / 6);
+            const ay1 = y2 - headLen * Math.sin(angle - Math.PI / 6);
+            const ax2 = x2 - headLen * Math.cos(angle + Math.PI / 6);
+            const ay2 = y2 - headLen * Math.sin(angle + Math.PI / 6);
+            doc.triangle(x2, y2, ax1, ay1, ax2, ay2, 'F');
+            break;
+          }
+          case 'badge': {
+            const [br, bg, bb] = hexToRgb(p.bg);
+            const [fr, fg, fb] = hexToRgb(p.fg);
+            doc.setFillColor(br, bg, bb);
+            doc.roundedRect(boxX + p.x * sx, boxY + p.y * sy, p.w * sx, p.h * sy, 1, 1, 'F');
+            const fsPt = (p.fontSize ?? 8) * 0.78;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(fsPt);
+            doc.setTextColor(fr, fg, fb);
+            const cx = boxX + (p.x + p.w / 2) * sx;
+            const cy = boxY + (p.y + p.h / 2) * sy + fsPt * 0.12;
+            doc.text(sanitizePdfLabel(p.text), cx, cy, { align: 'center' });
+            break;
+          }
+          case 'callout': {
+            const [br, bg, bb] = hexToRgb(p.bg ?? '#059669');
+            const [fr, fg, fb] = hexToRgb(p.fg ?? '#ffffff');
+            doc.setFillColor(br, bg, bb);
+            doc.circle(boxX + p.cx * sx, boxY + p.cy * sy, 8 * sx, 'F');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(6.9);
+            doc.setTextColor(fr, fg, fb);
+            doc.text(sanitizePdfLabel(p.num), boxX + p.cx * sx, boxY + p.cy * sy + 0.85, { align: 'center' });
+            break;
+          }
+          case 'text': {
+            const [r, g, b] = hexToRgb(p.color ?? '#0f172a');
+            doc.setFont('helvetica', p.bold ? 'bold' : 'normal');
+            doc.setFontSize((p.size ?? 8.5) * 0.78);
+            doc.setTextColor(r, g, b);
+            doc.text(sanitizePdfLabel(p.text), boxX + p.x * sx, boxY + p.y * sy, {
+              align: p.align ?? 'left'
+            });
+            break;
+          }
+          case 'check': {
+            const cx = boxX + p.cx * sx;
+            const cy = boxY + p.cy * sy;
+            const half = 5.5 * sx;
+            if (p.checked) {
+              doc.setFillColor(16, 185, 129);
+              doc.roundedRect(cx - half, cy - half, half * 2, half * 2, 0.7, 0.7, 'F');
+              doc.setDrawColor(255, 255, 255);
+              doc.setLineWidth(0.4);
+              doc.line(cx - half * 0.55, cy, cx - half * 0.12, cy + half * 0.45);
+              doc.line(cx - half * 0.12, cy + half * 0.45, cx + half * 0.6, cy - half * 0.42);
+            } else {
+              doc.setFillColor(255, 255, 255);
+              doc.setDrawColor(148, 163, 184);
+              doc.setLineWidth(0.3);
+              doc.roundedRect(cx - half, cy - half, half * 2, half * 2, 0.7, 0.7, 'FD');
+            }
+            if (p.label) {
+              const [lr, lg, lb] = hexToRgb(p.labelColor ?? '#1e293b');
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(6.4);
+              doc.setTextColor(lr, lg, lb);
+              doc.text(sanitizePdfLabel(p.label), cx + half + 1.4, cy + 0.8);
+            }
+            break;
+          }
+          case 'dot': {
+            const [r, g, b] = hexToRgb(p.color);
+            doc.setFillColor(r, g, b);
+            doc.circle(boxX + p.cx * sx, boxY + p.cy * sy, (p.r ?? 3.5) * sx, 'F');
+            break;
+          }
+        }
+      });
+    };
+
+    // Steps / Sub-Bab Cards with razor-sharp flush left & right internal edges + step diagrams
     section.steps.forEach((step, stepIdx) => {
       const subCode = `${sIdx + 1}.${stepIdx + 1}`;
-      const innerPad = 6;
+      const innerPad = 5.5;
       const textWidth = m.contentWidth - innerPad * 2;
       const titleWidth = m.contentWidth - innerPad * 2 - 12;
       const stepHeadingText = step.title;
       const stepTitleLines = doc.splitTextToSize(stepHeadingText, titleWidth);
+      doc.setFontSize(8.3);
       const stepDescLines = doc.splitTextToSize(step.description, textWidth);
 
       const details = step.details || [];
       let detailsHeight = 0;
+      doc.setFontSize(7.9);
       const detailLineCounts = details.map((d) => {
-        const lines = doc.splitTextToSize(d, textWidth - 5);
-        detailsHeight += lines.length * 4 + 1.2;
+        const lines = doc.splitTextToSize(d, textWidth - 4.5);
+        detailsHeight += lines.length * 3.55 + 0.9;
         return lines.length;
       });
-      if (details.length > 0) detailsHeight += 2.2;
+      if (details.length > 0) detailsHeight += 1.6;
 
+      const illustration = getStepIllustration(sIdx + 1, stepIdx + 1);
+      const figW = textWidth;
+      const figH = illustration ? (figW * 112) / 560 : 0;
+      doc.setFontSize(7.6);
+      const captionText = illustration ? `${illustration.figureCode}: ${illustration.caption}` : '';
+      const captionLines = illustration ? doc.splitTextToSize(captionText, textWidth) : [];
+      const figureBlockH = illustration ? 1.8 + figH + 3.2 + captionLines.length * 3.3 : 0;
+
+      doc.setFontSize(7.8);
       const tipLines = step.tip ? doc.splitTextToSize(`Tips Lapangan: ${step.tip}`, textWidth - 7) : [];
-      const tipBoxH = tipLines.length > 0 ? 5 + tipLines.length * 4 : 0;
+      const tipBoxH = tipLines.length > 0 ? 4.4 + tipLines.length * 3.5 : 0;
 
       const cardH =
-        6 +
-        Math.max(7, stepTitleLines.length * 4.6) +
-        1.8 +
-        stepDescLines.length * 4.3 +
+        5 +
+        Math.max(6.4, stepTitleLines.length * 4.3) +
+        1.4 +
+        stepDescLines.length * 3.7 +
         detailsHeight +
-        (tipBoxH > 0 ? 2.5 + tipBoxH : 0) +
-        4.5;
+        figureBlockH +
+        (tipBoxH > 0 ? 2 + tipBoxH : 0) +
+        3.5;
 
       if (y + cardH > pageHeight - bottomMargin) {
         state = startNewPage(`${babLabel} • ${section.title}`);
@@ -878,69 +1045,84 @@ export const exportUserGuideToPdf = (
       doc.setDrawColor(203, 213, 225);
       doc.roundedRect(m.left, y, m.contentWidth, cardH, 2.2, 2.2, 'FD');
 
-      // Sub-chapter pill aligned cleanly to left padding (m.left + 6)
+      // Sub-chapter pill aligned cleanly to left padding
       doc.setFillColor(15, 23, 42);
-      doc.roundedRect(m.left + innerPad, y + 4.3, 9.5, 5.2, 1.6, 1.6, 'F');
+      doc.roundedRect(m.left + innerPad, y + 3.8, 9.5, 4.9, 1.5, 1.5, 'F');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.2);
+      doc.setFontSize(7);
       doc.setTextColor(255, 255, 255);
-      doc.text(subCode, m.left + innerPad + 4.75, y + 7.9, { align: 'center' });
+      doc.text(subCode, m.left + innerPad + 4.75, y + 7.2, { align: 'center' });
 
       // Step title next to pill
-      let curY = y + 8.1;
+      let curY = y + 7.3;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.8);
+      doc.setFontSize(9.4);
       doc.setTextColor(15, 23, 42);
       doc.text(stepTitleLines, m.left + innerPad + 12, curY);
-      curY += Math.max(6.2, stepTitleLines.length * 4.6) + 1.4;
+      curY += Math.max(5.8, stepTitleLines.length * 4.3) + 1.2;
 
-      // Step description flush from m.left + 6 to right edge (rata kanan-kiri)
+      // Step description flush from m.left + innerPad to right edge (rata kanan-kiri)
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.9);
+      doc.setFontSize(8.3);
       doc.setTextColor(51, 65, 85);
       doc.text(step.description, m.left + innerPad, curY, {
         maxWidth: textWidth,
         align: 'justify',
-        lineHeightFactor: 1.38
+        lineHeightFactor: 1.32
       });
-      curY += stepDescLines.length * 4.3;
+      curY += stepDescLines.length * 3.7;
 
       // Detailed Sub-points aligned flush inside card
       if (details.length > 0) {
-        curY += 1.8;
+        curY += 1.4;
         details.forEach((detailItem, dIdx) => {
           doc.setFillColor(16, 185, 129);
-          doc.circle(m.left + innerPad + 1.6, curY - 1, 0.8, 'F');
+          doc.circle(m.left + innerPad + 1.5, curY - 0.9, 0.75, 'F');
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(8.4);
+          doc.setFontSize(7.9);
           doc.setTextColor(30, 41, 59);
-          doc.text(detailItem, m.left + innerPad + 4.5, curY, {
+          doc.text(detailItem, m.left + innerPad + 4.2, curY, {
             maxWidth: textWidth - 4.5,
             align: 'justify',
-            lineHeightFactor: 1.35
+            lineHeightFactor: 1.3
           });
-          curY += detailLineCounts[dIdx] * 4 + 1.2;
+          curY += detailLineCounts[dIdx] * 3.55 + 0.9;
         });
+      }
+
+      // Detailed Step Illustration Diagram + Figure Caption
+      if (illustration) {
+        curY += 1.2;
+        drawStepDiagramPdf(illustration.primitives, m.left + innerPad, curY, figW, figH);
+        curY += figH + 3.2;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(captionLines, m.left + innerPad + figW / 2, curY, {
+          align: 'center',
+          lineHeightFactor: 1.25
+        });
+        curY += captionLines.length * 3.3;
       }
 
       // Optional tip box flush to inner card edges
       if (tipLines.length > 0) {
-        curY += 1.8;
+        curY += 1.6;
         doc.setFillColor(236, 253, 245);
         doc.setDrawColor(167, 243, 208);
         doc.roundedRect(m.left + innerPad, curY, textWidth, tipBoxH, 1.5, 1.5, 'FD');
 
         doc.setFont('helvetica', 'italic');
-        doc.setFontSize(8.2);
+        doc.setFontSize(7.8);
         doc.setTextColor(6, 95, 70);
-        doc.text(`Tips Lapangan: ${step.tip}`, m.left + innerPad + 3.5, curY + 4.5, {
+        doc.text(`Tips Lapangan: ${step.tip}`, m.left + innerPad + 3.5, curY + 4, {
           maxWidth: textWidth - 7,
           align: 'justify',
-          lineHeightFactor: 1.36
+          lineHeightFactor: 1.32
         });
       }
 
-      y += cardH + 3.8;
+      y += cardH + 3.2;
     });
 
     // Pro Tip Box
@@ -1021,7 +1203,7 @@ export const exportUserGuideToPdf = (
     const closingParagraphs = [
       `Demikian Buku Panduan Penggunaan Aplikasi ${appBrand} ini disusun sebagai acuan menyeluruh bagi seluruh tim operasional, admin gudang, dan pengelola persediaan. Mulai dari pengenalan sistem, alur kerja harian, manajemen Master Data dan Bottom Stock, pencatatan Daily Report, verifikasi Barang Datang, pengamanan PIN, hingga penanganan masalah telah dirangkum agar dapat langsung dipraktikkan secara konsisten.`,
       'Keberhasilan penerapan sistem digital tidak hanya ditentukan oleh kelengkapan fitur aplikasi, melainkan juga oleh kedisiplinan setiap pengguna dalam menjaga ketertiban pencatatan. Pembiasaan memeriksa stok menipis di pagi hari, memverifikasi barang datang pada tanggal yang sama, serta menjaga kerapian katalog produk akan menghadirkan data persediaan yang akurat setiap saat.',
-      'Untuk menjaga kelangsungan operasional jangka panjang, tim dianjurkan melakukan pencadangan basis data (Download Backup JSON) secara berkala serta mengaktifkan pemantauan cloud menggunakan Supabase sebagai basis data standar. Apabila ditemukan kendala teknis di luar prosedur rutin, rujuklah kembali Bab Penanganan Masalah atau berkoordinasi dengan supervisor maupun pengembang aplikasi.',
+      `Untuk menjaga kelangsungan operasional jangka panjang, pastikan seluruh perangkat kerja mengakses aplikasi melalui tautan resmi ${appAccessUrl}, lakukan pencadangan basis data (Download Backup JSON) secara berkala, serta aktifkan sinkronisasi Supabase Cloud sebagai basis data standar. Apabila ditemukan kendala teknis di luar prosedur rutin, rujuklah Bab Penanganan Masalah atau hubungi pengembang aplikasi.`,
       'Akhir kata, penyusun menyampaikan terima kasih atas dedikasi seluruh tim yang senantiasa menjaga kualitas operasional kerja sehari-hari. Semoga panduan ini menjadi mitra kerja yang andal dalam mendukung kelancaran distribusi, ketepatan pelaporan, serta kemajuan usaha secara berkelanjutan.'
     ];
 
@@ -1104,7 +1286,7 @@ export const exportUserGuideToPdf = (
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
-    doc.text(`${appBrand} • Edisi ${versionLabel}`, sigColCenterX, sigY + 30, { align: 'center' });
+    doc.text(`${appBrand} • ${appAccessUrl}`, sigColCenterX, sigY + 30, { align: 'center' });
   }
 
   // =========================================================================
@@ -1114,7 +1296,7 @@ export const exportUserGuideToPdf = (
     {
       question: 'Apakah data saya hilang jika ganti HP atau komputer?',
       answer:
-        'Tidak, selama menggunakan Supabase Cloud atau Firebase Firestore, data tersimpan di cloud dan otomatis tersinkronisasi saat login di perangkat baru.'
+        `Tidak, selama menggunakan Supabase Cloud atau Firebase Firestore, buka kembali ${appAccessUrl} di perangkat baru dan data otomatis tersinkronisasi.`
     },
     {
       question: 'Bagaimana cara membagikan rekap laporan ke WhatsApp?',

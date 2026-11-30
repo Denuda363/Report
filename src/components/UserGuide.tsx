@@ -18,6 +18,8 @@ import {
   GuidePdfShortcutItem,
   PdfCompanyProfile
 } from '../lib/pdf';
+import { renderStepIllustrationSvgHtml } from '../lib/guideIllustrations';
+import { GuideStepDiagram } from './GuideStepDiagram';
 
 export interface UserGuideProps {
   onNavigateTab?: (tab: 'dashboard' | 'master' | 'report' | 'arrived' | 'stockout' | 'kosong' | 'lowstock' | 'settings') => void;
@@ -94,15 +96,15 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
       demoType: 'queue',
       steps: [
         {
-          title: 'Apa Itu ReportPro & Manfaat Utamanya bagi Tim',
+          title: 'Apa Itu ReportPro, Link Akses Aplikasi & Manfaat Utamanya',
           description:
-            'ReportPro hadir untuk menggantikan pencatatan manual di kertas atau spreadsheet terpisah dengan satu sistem digital yang praktis. Aplikasi ini membantu tim memantau stok kritis, mencatat kebutuhan barang harian, memverifikasi kiriman supplier, hingga mencetak laporan resmi dalam hitungan detik.',
+            'ReportPro hadir untuk menggantikan pencatatan manual di kertas atau spreadsheet terpisah dengan satu sistem digital yang praktis. Seluruh tim dapat mengakses aplikasi secara langsung melalui link resmi https://Report-logistik.ai.studio menggunakan peramban di komputer, laptop, maupun ponsel.',
           details: [
+            'Link Akses Resmi Aplikasi: Buka peramban (Chrome, Edge, atau Safari) lalu kunjungi https://Report-logistik.ai.studio tanpa perlu instalasi rumit.',
             'Kecepatan input tinggi: puluhan item harian dapat dimasukkan ke antrean lalu disimpan sekaligus dalam satu klik.',
-            'Minim salah catat: status kedatangan barang dan batas aman stok (Bottom Stock) diperbarui secara otomatis antar menu.',
-            'Siap lintas perangkat: dapat dibuka melalui komputer kasir, laptop admin, maupun ponsel staf gudang dengan data seragam.'
+            'Minim salah catat & lintas perangkat: status kedatangan barang dan batas aman stok (Bottom Stock) diperbarui secara otomatis di komputer kasir maupun ponsel gudang.'
           ],
-          tip: 'Luangkan waktu 10 menit bagi staf baru untuk membaca bab ini sebelum mulai menginput transaksi harian.'
+          tip: 'Simpan alamat https://Report-logistik.ai.studio di Bookmark browser atau pasang ke Layar Utama (PWA) agar cepat dibuka setiap hari.'
         },
         {
           title: 'Mengenal Peta Menu & Fungsi Setiap Halaman',
@@ -158,10 +160,10 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
           description:
             'Sebelum memulai transaksi harian, buka aplikasi dan pastikan data terbaru sudah termuat dengan baik. Biasakan meninjau Dashboard, tab Stok Menipis, serta tab Kosong Pabrik sebagai bahan acuan order hari berjalan.',
           details: [
-            'Pastikan indikator koneksi basis data aktif di Pengaturan berjalan normal (bawaan utama menggunakan Supabase Cloud).',
+            'Buka aplikasi melalui link resmi https://Report-logistik.ai.studio dan pastikan indikator koneksi basis data di Pengaturan berjalan normal (bawaan utama Supabase Cloud).',
             'Catat daftar barang yang masuk kategori kritis pada tab Stok Menipis agar segera diprioritaskan pada pesanan hari ini.'
           ],
-          tip: 'Pastikan seluruh perangkat operasional di toko atau gudang mengakses alamat aplikasi dan proyek database yang sama.'
+          tip: 'Pastikan seluruh perangkat operasional di toko atau gudang mengakses link aplikasi https://Report-logistik.ai.studio dan proyek database yang sama.'
         },
         {
           title: 'Melengkapi Supplier & Katalog di Master Data',
@@ -455,9 +457,9 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
         {
           title: 'Instalasi Aplikasi Layar Penuh (PWA) di HP & Komputer',
           description:
-            'Karena dibangun dengan teknologi Progressive Web App (PWA), ReportPro dapat dipasang ke layar utama ponsel maupun desktop layaknya aplikasi bawaan tanpa bilah alamat peramban yang mengganggu.',
+            'Setelah mengakses https://Report-logistik.ai.studio melalui peramban, aplikasi dapat dipasang ke layar utama ponsel maupun desktop layaknya aplikasi bawaan tanpa bilah alamat peramban yang mengganggu (teknologi PWA).',
           details: [
-            'Klik tombol "Install App" atau pilih "Add to Home Screen / Install" pada menu peramban Chrome, Edge, atau Safari.',
+            'Buka https://Report-logistik.ai.studio lalu klik tombol "Install App" atau pilih "Add to Home Screen / Install" pada menu Chrome, Edge, atau Safari.',
             'Membuka aplikasi lewat ikon hasil instalasi mempercepat akses halaman dan menjaga fokus penuh selama bekerja.'
           ],
           tip: 'Gunakan ikon aplikasi hasil instalasi PWA agar staf tidak salah menekan atau menutup tab pekerjaan.'
@@ -541,7 +543,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
     {
       question: 'Apakah data saya hilang jika ganti HP atau komputer?',
       answer:
-        'Tidak. Selama menggunakan Supabase Cloud atau Firebase Firestore, seluruh data tersimpan aman di server cloud dan otomatis termuat saat membuka aplikasi di perangkat baru.'
+        'Tidak. Selama menggunakan Supabase Cloud atau Firebase Firestore, buka kembali tautan https://Report-logistik.ai.studio di perangkat baru dan seluruh data otomatis termuat.'
     },
     {
       question: 'Bagaimana cara membagikan rekap laporan ke WhatsApp?',
@@ -683,6 +685,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
 
   const authorName = 'Denuda';
   const authorRole = 'Penyusun & Developer Aplikasi';
+  const appAccessUrl = 'https://Report-logistik.ai.studio';
 
   const handleDownloadBookPdf = () => {
     setIsExportingPdf(true);
@@ -719,7 +722,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
 
   const brandTitleForPreface = companyProfile.name?.trim() || 'ReportPro';
   const prefaceParagraphs = [
-    `Dengan mengucapkan puji syukur ke hadirat Tuhan Yang Maha Esa, Buku Panduan Penggunaan Aplikasi ini disusun oleh ${authorName} selaku ${authorRole} sebagai pedoman standar operasional resmi bagi seluruh staf operasional, admin gudang, dan pengelola persediaan dalam mengoperasikan sistem ${brandTitleForPreface}.`,
+    `Dengan mengucapkan puji syukur ke hadirat Tuhan Yang Maha Esa, Buku Panduan Penggunaan Aplikasi ini disusun oleh ${authorName} selaku ${authorRole} sebagai pedoman standar operasional resmi bagi seluruh staf operasional, admin gudang, dan pengelola persediaan dalam mengoperasikan sistem ${brandTitleForPreface} yang dapat diakses secara langsung melalui tautan ${appAccessUrl}.`,
     'Ketepatan pencatatan stok, kecepatan tindak lanjut barang datang, serta pengendalian batas stok minimum (Bottom Stock) merupakan faktor kunci dalam menjaga kelancaran distribusi dan ketersediaan barang. Oleh karena itu, buku panduan ini menghadirkan penjelasan terperinci mulai dari pengenalan arsitektur aplikasi, pengelolaan Master Data, input antrean Daily Report, verifikasi kedatangan barang, pemantauan item Kosong Pabrik, pengamanan akses sistem menggunakan PIN, hingga pencadangan basis data.',
     'Materi dalam buku ini disusun secara sistematis menggunakan bahasa yang jelas agar mudah dipahami, baik oleh pengguna baru pada masa orientasi maupun oleh operator harian sebagai rujukan cepat di meja kerja. Buku ini juga dilengkapi bab khusus Penanganan Masalah (Troubleshooting) untuk membantu tim menyelesaikan kendala operasional maupun teknis secara mandiri dan aman.',
     'Kami berharap buku panduan ini dapat meningkatkan keseragaman prosedur kerja, meminimalkan kesalahan pencatatan, serta mendukung kelancaran aktivitas tim secara menyeluruh. Kritik dan saran yang membangun senantiasa terbuka demi penyempurnaan sistem dan panduan di masa mendatang.'
@@ -735,7 +738,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
   const closingParagraphs = [
     `Demikian Buku Panduan Penggunaan Aplikasi ${brandTitleForPreface} ini disusun sebagai acuan menyeluruh bagi seluruh tim operasional, admin gudang, dan pengelola persediaan. Mulai dari pengenalan sistem, alur kerja harian, manajemen Master Data dan Bottom Stock, pencatatan Daily Report, verifikasi Barang Datang, pengamanan PIN, hingga penanganan masalah telah dirangkum agar dapat langsung dipraktikkan secara konsisten.`,
     'Keberhasilan penerapan sistem digital tidak hanya ditentukan oleh kelengkapan fitur aplikasi, melainkan juga oleh kedisiplinan setiap pengguna dalam menjaga ketertiban pencatatan. Pembiasaan memeriksa stok menipis di pagi hari, memverifikasi barang datang pada tanggal yang sama, serta menjaga kerapian katalog produk akan menghadirkan data persediaan yang akurat setiap saat.',
-    'Untuk menjaga kelangsungan operasional jangka panjang, tim dianjurkan melakukan pencadangan basis data (Download Backup JSON) secara berkala serta mengaktifkan pemantauan cloud menggunakan Supabase sebagai basis data standar. Apabila ditemukan kendala teknis di luar prosedur rutin, rujuklah kembali Bab Penanganan Masalah atau berkoordinasi dengan supervisor maupun pengembang aplikasi.',
+    `Untuk menjaga kelangsungan operasional jangka panjang, pastikan seluruh perangkat kerja mengakses aplikasi melalui tautan resmi ${appAccessUrl}, lakukan pencadangan basis data (Download Backup JSON) secara berkala, serta aktifkan sinkronisasi Supabase Cloud sebagai basis data standar. Apabila ditemukan kendala teknis di luar prosedur rutin, rujuklah Bab Penanganan Masalah atau hubungi pengembang aplikasi.`,
     'Akhir kata, penyusun menyampaikan terima kasih atas dedikasi seluruh tim yang senantiasa menjaga kualitas operasional kerja sehari-hari. Semoga panduan ini menjadi mitra kerja yang andal dalam mendukung kelancaran distribusi, ketepatan pelaporan, serta kemajuan usaha secara berkelanjutan.'
   ];
   const closingPillars = [
@@ -907,12 +910,13 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
     const tocPart2Html = renderTocGroupList(allTocGroups.slice(5)); // Bab 5..8 + Lampiran A & B
 
     const renderStepCardHtml = (
-      subCode: string,
+      chapterNum: number,
+      stepNum: number,
       st: GuideSection['steps'][number]
     ) => `
       <div class="step-card">
         <div class="step-head">
-          <span class="step-num">${escapeHtml(subCode)}</span>
+          <span class="step-num">${chapterNum}.${stepNum}</span>
           <h3>${escapeHtml(st.title)}</h3>
         </div>
         <p class="step-desc">${escapeHtml(st.description)}</p>
@@ -923,6 +927,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
               </ul>`
             : ''
         }
+        ${renderStepIllustrationSvgHtml(chapterNum, stepNum)}
         ${st.tip ? `<div class="step-tip"><strong>Tips Lapangan:</strong> ${escapeHtml(st.tip)}</div>` : ''}
       </div>`;
 
@@ -945,7 +950,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
               <strong>Ringkasan Materi:</strong> ${escapeHtml(sec.overview)}
             </div>
             <div class="steps-list">
-              ${firstHalf.map((st, idx) => renderStepCardHtml(`${sIdx + 1}.${idx + 1}`, st)).join('')}
+              ${firstHalf.map((st, idx) => renderStepCardHtml(sIdx + 1, idx + 1, st)).join('')}
             </div>
           </div>
           ${renderRunningFooter(page1)}
@@ -958,7 +963,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
               <span class="chapter-cont-title">${escapeHtml(sec.title)}</span>
             </div>
             <div class="steps-list">
-              ${secondHalf.map((st, idx) => renderStepCardHtml(`${sIdx + 1}.${idx + 3}`, st)).join('')}
+              ${secondHalf.map((st, idx) => renderStepCardHtml(sIdx + 1, idx + 3, st)).join('')}
             </div>
             ${
               sec.proTip
@@ -1005,7 +1010,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
             <div style="font-weight:700;color:#0f172a;margin-top:2px;">${escapeHtml(authorRole)}</div>
             <div class="preface-sign-line"></div>
             <div style="font-weight:800;color:#059669;font-size:10.5pt;">${escapeHtml(authorName)}</div>
-            <div style="font-size:8pt;color:#64748b;">${escapeHtml(brandName)} • Edisi v3.2.0 Pro</div>
+            <div style="font-size:8pt;color:#64748b;">${escapeHtml(brandName)} • ${escapeHtml(appAccessUrl)}</div>
           </div>
         </div>
         ${renderRunningFooter(closingPageNum)}
@@ -1513,25 +1518,25 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
       background: #f8fafc;
       border: 1px solid #cbd5e1;
       border-top: 3px solid #10b981;
-      border-radius: 8px;
-      padding: 10px 15px;
-      margin-bottom: 9px;
+      border-radius: 7px;
+      padding: 7px 13px;
+      margin-bottom: 6px;
       text-align: center;
     }
-    .chapter-badge { font-size: 7.5pt; font-weight: 800; color: #059669; letter-spacing: 0.08em; }
-    .chapter-header h2 { margin: 2px 0; font-size: 13pt; color: #0f172a; }
-    .chapter-header p { margin: 0; font-size: 8.5pt; color: #475569; }
+    .chapter-badge { font-size: 7.2pt; font-weight: 800; color: #059669; letter-spacing: 0.08em; }
+    .chapter-header h2 { margin: 1px 0; font-size: 12pt; color: #0f172a; }
+    .chapter-header p { margin: 0; font-size: 8pt; color: #475569; }
     .chapter-overview {
       background: #f1f5f9;
       border: 1px solid #cbd5e1;
-      border-radius: 7px;
-      padding: 8px 13px;
-      margin-bottom: 9px;
-      font-size: 8.4pt;
+      border-radius: 6px;
+      padding: 6px 11px;
+      margin-bottom: 6px;
+      font-size: 7.9pt;
       color: #334155;
       text-align: justify;
       text-justify: inter-word;
-      line-height: 1.48;
+      line-height: 1.38;
     }
     .chapter-cont-header {
       display: flex;
@@ -1541,27 +1546,27 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
       border: 1px solid #cbd5e1;
       border-top: 2.5px solid #10b981;
       border-radius: 7px;
-      padding: 7px 13px;
-      margin-bottom: 10px;
+      padding: 6px 12px;
+      margin-bottom: 7px;
     }
-    .chapter-cont-badge { font-size: 7.5pt; font-weight: 800; color: #059669; letter-spacing: 0.08em; }
-    .chapter-cont-title { font-size: 9.5pt; font-weight: 800; color: #0f172a; }
-    .steps-list { display: flex; flex-direction: column; gap: 8.5px; }
+    .chapter-cont-badge { font-size: 7.3pt; font-weight: 800; color: #059669; letter-spacing: 0.08em; }
+    .chapter-cont-title { font-size: 9pt; font-weight: 800; color: #0f172a; }
+    .steps-list { display: flex; flex-direction: column; gap: 6px; }
     .step-card {
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 9.5px 13px;
+      border-radius: 7px;
+      padding: 7px 10.5px;
       background: #ffffff;
     }
-    .step-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .step-head { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
     .step-num {
-      min-width: 28px;
-      height: 20px;
-      padding: 0 6px;
-      border-radius: 5px;
+      min-width: 26px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
       background: #0f172a;
       color: #ffffff;
-      font-size: 7.4pt;
+      font-size: 7.2pt;
       font-weight: 800;
       display: inline-flex;
       align-items: center;
@@ -1569,36 +1574,61 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
       flex-shrink: 0;
       font-variant-numeric: tabular-nums;
     }
-    .step-head h3 { margin: 0; font-size: 9.8pt; color: #0f172a; }
+    .step-head h3 { margin: 0; font-size: 9.2pt; color: #0f172a; }
     .step-desc {
       margin: 0;
-      font-size: 8.5pt;
+      font-size: 8pt;
       color: #334155;
       text-align: justify;
       text-justify: inter-word;
-      line-height: 1.46;
+      line-height: 1.37;
     }
     .step-details {
-      margin: 5px 0 0;
-      padding-left: 15px;
-      font-size: 8pt;
+      margin: 3.5px 0 0;
+      padding-left: 14px;
+      font-size: 7.6pt;
       color: #1e293b;
-      line-height: 1.43;
+      line-height: 1.33;
       text-align: justify;
       text-justify: inter-word;
     }
-    .step-details li { margin-bottom: 2px; text-align: justify; text-justify: inter-word; }
+    .step-details li { margin-bottom: 1.5px; text-align: justify; text-justify: inter-word; }
+    .step-figure {
+      margin: 4.5px 0 0;
+    }
+    .step-figure-canvas {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      padding: 3px;
+      overflow: hidden;
+    }
+    .step-figure-canvas svg {
+      width: 100%;
+      max-height: 27mm;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+    .step-figure-caption {
+      margin: 2.5px 0 0;
+      font-size: 7pt;
+      line-height: 1.28;
+      color: #475569;
+      text-align: center;
+    }
+    .step-figure-caption strong { color: #0f172a; }
     .step-tip {
-      margin: 5.5px 0 0;
+      margin: 4px 0 0;
       background: #ecfdf5;
       border: 1px solid #a7f3d0;
       color: #065f46;
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 7.9pt;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 7.5pt;
       text-align: justify;
       text-justify: inter-word;
-      line-height: 1.42;
+      line-height: 1.34;
     }
     .pro-tip {
       margin-top: 10px;
@@ -1687,7 +1717,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
         <div class="cover-footer-title">DITERBITKAN UNTUK TIM OPERASIONAL &amp; GUDANG &nbsp;•&nbsp; ${escapeHtml(brandName.toUpperCase())}</div>
         <div class="cover-footer-struct">Struktur Materi: Pembuka, ${guideSections.length} Bab Inti, Penutup &amp; ${includeNotesPage ? '2 Lampiran' : '1 Lampiran'} &nbsp;•&nbsp; Edisi v3.2.0 Pro</div>
         <div>${escapeHtml(contactLine || 'Dokumen pegangan kerja resmi berukuran A4 Portrait. Dirancang rapi untuk dicetak dan dijilid sebagai buku pedoman operasional.')}</div>
-        <div class="cover-footer-date">Tanggal Penerbitan: ${escapeHtml(printedDate)} &nbsp;•&nbsp; Oleh ${escapeHtml(authorName)}</div>
+        <div class="cover-footer-date">Tanggal Penerbitan: ${escapeHtml(printedDate)} &nbsp;•&nbsp; Akses: ${escapeHtml(appAccessUrl)} &nbsp;•&nbsp; Oleh ${escapeHtml(authorName)}</div>
       </div>
     </div>
   </article>
@@ -2003,6 +2033,18 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                   <p className="text-xs sm:text-sm text-neutral-300 mt-1 max-w-xl font-medium leading-relaxed">
                     Pelajari semua fitur unggulan, mulai dari input antrean kilat, otomatisasi checklist barang datang, hingga manajemen multi-database.
                   </p>
+                  <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs">
+                    <span className="text-neutral-400 font-semibold">Link Akses Aplikasi:</span>
+                    <a
+                      href={appAccessUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25 font-mono font-bold transition-colors"
+                    >
+                      <span>{appAccessUrl}</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -2540,6 +2582,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                                       ))}
                                     </ul>
                                   )}
+                                  <GuideStepDiagram chapterNum={chapterNum} stepNum={idx + 1} />
                                 </div>
                                 {step.tip && (
                                   <div className="mt-3 p-2.5 rounded-lg bg-emerald-50/80 border border-emerald-100 text-[11px] text-emerald-800 flex items-start gap-1.5 text-justify">
@@ -2938,7 +2981,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                         'Dokumen pegangan kerja resmi berukuran A4 Portrait. Dirancang rapi untuk dicetak dan dijilid sebagai buku pedoman operasional.'}
                     </p>
                     <p className="text-[10px] font-bold text-slate-400 mt-1.5">
-                      Tanggal Penerbitan: {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} &nbsp;•&nbsp; Oleh {authorName}
+                      Tanggal Penerbitan: {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} &nbsp;•&nbsp; Akses: {appAccessUrl} &nbsp;•&nbsp; Oleh {authorName}
                     </p>
                   </div>
                 </div>
@@ -3295,10 +3338,10 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                           <p>{sec.overview}</p>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-2.5">
                           {firstHalf.map((st, idx) => (
-                            <div key={idx} className="border border-slate-200 rounded-xl p-3.5 bg-white">
-                              <div className="flex items-center gap-2.5 mb-1.5">
+                            <div key={idx} className="border border-slate-200 rounded-xl p-3 bg-white">
+                              <div className="flex items-center gap-2.5 mb-1">
                                 <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold shrink-0 tabular-nums">
                                   {sIdx + 1}.{idx + 1}
                                 </span>
@@ -3306,14 +3349,15 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                               </div>
                               <p className="text-xs text-slate-700 leading-relaxed text-justify">{st.description}</p>
                               {st.details && st.details.length > 0 && (
-                                <ul className="mt-2 space-y-1 pl-4 list-disc text-[11px] text-slate-700 leading-relaxed text-justify">
+                                <ul className="mt-1.5 space-y-0.5 pl-4 list-disc text-[11px] text-slate-700 leading-snug text-justify">
                                   {st.details.map((detail, dIdx) => (
                                     <li key={dIdx}>{detail}</li>
                                   ))}
                                 </ul>
                               )}
+                              <GuideStepDiagram chapterNum={sIdx + 1} stepNum={idx + 1} compact />
                               {st.tip && (
-                                <div className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 text-justify">
+                                <div className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10.5px] text-emerald-900 text-justify">
                                   <strong>Tips Lapangan:</strong> {st.tip}
                                 </div>
                               )}
@@ -3354,12 +3398,12 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                           </span>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-2.5">
                           {secondHalf.map((st, idx) => {
                             const subNum = 2 + idx + 1;
                             return (
-                              <div key={subNum} className="border border-slate-200 rounded-xl p-3.5 bg-white">
-                                <div className="flex items-center gap-2.5 mb-1.5">
+                              <div key={subNum} className="border border-slate-200 rounded-xl p-3 bg-white">
+                                <div className="flex items-center gap-2.5 mb-1">
                                   <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold shrink-0 tabular-nums">
                                     {sIdx + 1}.{subNum}
                                   </span>
@@ -3367,14 +3411,15 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                                 </div>
                                 <p className="text-xs text-slate-700 leading-relaxed text-justify">{st.description}</p>
                                 {st.details && st.details.length > 0 && (
-                                  <ul className="mt-2 space-y-1 pl-4 list-disc text-[11px] text-slate-700 leading-relaxed text-justify">
+                                  <ul className="mt-1.5 space-y-0.5 pl-4 list-disc text-[11px] text-slate-700 leading-snug text-justify">
                                     {st.details.map((detail, dIdx) => (
                                       <li key={dIdx}>{detail}</li>
                                     ))}
                                   </ul>
                                 )}
+                                <GuideStepDiagram chapterNum={sIdx + 1} stepNum={subNum} compact />
                                 {st.tip && (
-                                  <div className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 text-justify">
+                                  <div className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10.5px] text-emerald-900 text-justify">
                                     <strong>Tips Lapangan:</strong> {st.tip}
                                   </div>
                                 )}
@@ -3455,7 +3500,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                     <p className="font-bold text-slate-900 mt-0.5">{authorRole}</p>
                     <div className="w-44 h-11 border-b border-slate-400 mx-auto" />
                     <p className="font-black text-slate-900 mt-1.5">{authorName}</p>
-                    <p className="font-bold text-emerald-700 text-[11px]">{brandTitleForPreface} • Edisi v3.2.0 Pro</p>
+                    <p className="font-bold text-emerald-700 text-[11px]">{brandTitleForPreface} • {appAccessUrl}</p>
                   </div>
                 </div>
 
@@ -3673,7 +3718,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                     Struktur Materi: Pembuka, {guideSections.length} Bab Inti, Penutup &amp; {includeNotesPage ? '2 Lampiran' : '1 Lampiran'} &nbsp;•&nbsp; Edisi v3.2.0 Pro
                   </div>
                   <div className="text-[10px] font-semibold text-slate-400 mt-1">
-                    Tanggal Penerbitan: {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} &nbsp;•&nbsp; Oleh {authorName}
+                    Tanggal Penerbitan: {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} &nbsp;•&nbsp; Akses: {appAccessUrl} &nbsp;•&nbsp; Oleh {authorName}
                   </div>
                 </div>
               </div>
@@ -3869,19 +3914,20 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                         {sec.overview}
                       </div>
                       {firstHalf.map((st, idx) => (
-                        <div key={idx} className="border border-slate-300 rounded-lg p-2.5 mb-2">
-                          <div className="text-xs font-bold mb-1">
+                        <div key={idx} className="border border-slate-300 rounded-lg p-2 mb-1.5">
+                          <div className="text-xs font-bold mb-0.5">
                             {sIdx + 1}.{idx + 1} {st.title}
                           </div>
-                          <p className="text-xs text-slate-700 text-justify leading-relaxed">{st.description}</p>
+                          <p className="text-[11px] text-slate-700 text-justify leading-snug">{st.description}</p>
                           {st.details && st.details.length > 0 && (
-                            <ul className="mt-1.5 pl-4 list-disc text-[10.5px] text-slate-700 space-y-0.5 leading-snug text-justify">
+                            <ul className="mt-1 pl-4 list-disc text-[10px] text-slate-700 space-y-0.5 leading-snug text-justify">
                               {st.details.map((d, dIdx) => (
                                 <li key={dIdx}>{d}</li>
                               ))}
                             </ul>
                           )}
-                          {st.tip && <p className="text-[10.5px] text-emerald-800 mt-1 text-justify"><strong>Tips Lapangan:</strong> {st.tip}</p>}
+                          <GuideStepDiagram chapterNum={sIdx + 1} stepNum={idx + 1} compact />
+                          {st.tip && <p className="text-[10px] text-emerald-800 mt-1 text-justify"><strong>Tips Lapangan:</strong> {st.tip}</p>}
                         </div>
                       ))}
                     </div>
@@ -3897,26 +3943,27 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                         <span className="font-bold">BUKU PANDUAN • {(companyProfile.name?.trim() || 'REPORTPRO').toUpperCase()}</span>
                         <span>BAB {sIdx + 1} (Lanjutan) • {sec.title}</span>
                       </div>
-                      <div className="flex justify-between items-center bg-slate-50 border border-slate-200 border-l-4 border-l-emerald-500 rounded px-3 py-1.5 mb-3 text-xs font-bold">
+                      <div className="flex justify-between items-center bg-slate-50 border border-slate-200 border-l-4 border-l-emerald-500 rounded px-3 py-1.5 mb-2.5 text-xs font-bold">
                         <span>BAB {sIdx + 1} (Lanjutan) — {sec.title}</span>
                         <span className="text-[10px] text-emerald-700">Sub-Bab {sIdx + 1}.3 – {sIdx + 1}.{sec.steps.length}</span>
                       </div>
                       {secondHalf.map((st, idx) => {
                         const subNum = 2 + idx + 1;
                         return (
-                          <div key={subNum} className="border border-slate-300 rounded-lg p-2.5 mb-2">
-                            <div className="text-xs font-bold mb-1">
+                          <div key={subNum} className="border border-slate-300 rounded-lg p-2 mb-1.5">
+                            <div className="text-xs font-bold mb-0.5">
                               {sIdx + 1}.{subNum} {st.title}
                             </div>
-                            <p className="text-xs text-slate-700 text-justify leading-relaxed">{st.description}</p>
+                            <p className="text-[11px] text-slate-700 text-justify leading-snug">{st.description}</p>
                             {st.details && st.details.length > 0 && (
-                              <ul className="mt-1.5 pl-4 list-disc text-[10.5px] text-slate-700 space-y-0.5 leading-snug text-justify">
+                              <ul className="mt-1 pl-4 list-disc text-[10px] text-slate-700 space-y-0.5 leading-snug text-justify">
                                 {st.details.map((d, dIdx) => (
                                   <li key={dIdx}>{d}</li>
                                 ))}
                               </ul>
                             )}
-                            {st.tip && <p className="text-[10.5px] text-emerald-800 mt-1 text-justify"><strong>Tips Lapangan:</strong> {st.tip}</p>}
+                            <GuideStepDiagram chapterNum={sIdx + 1} stepNum={subNum} compact />
+                            {st.tip && <p className="text-[10px] text-emerald-800 mt-1 text-justify"><strong>Tips Lapangan:</strong> {st.tip}</p>}
                           </div>
                         );
                       })}
@@ -3970,7 +4017,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                   <div className="font-bold text-slate-900 mt-0.5">{authorRole}</div>
                   <div className="w-40 h-10 border-b border-slate-400 mx-auto" />
                   <div className="font-black text-slate-900 mt-1">{authorName}</div>
-                  <div className="font-bold text-emerald-700 text-[10px]">{brandTitleForPreface} • Edisi v3.2.0 Pro</div>
+                  <div className="font-bold text-emerald-700 text-[10px]">{brandTitleForPreface} • {appAccessUrl}</div>
                 </div>
               </div>
               <div className="flex justify-between text-[9px] text-slate-500 border-t border-slate-200 pt-2">
