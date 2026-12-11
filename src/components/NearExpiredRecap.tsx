@@ -10,12 +10,12 @@ import { useAppContext } from '../store/AppContext';
 import { NearExpiredEntry, Product, Supplier } from '../types';
 import { format, differenceInDays, parseISO, isValid, isBefore, startOfDay, addMonths } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
-import * as XLSX from 'xlsx';
 import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHistory, clearSearchHistory } from '../lib/searchHistory';
 import { PreviousSearchSection } from './PreviousSearchSection';
 import { FloatingFormModal } from './common/FloatingFormModal';
 import { OperationProgressModal } from './common/OperationProgressModal';
-import { downloadNearExpiredTemplate, parseNearExpiredImport, NearExpiredImportRow } from '../lib/excel';
+import { downloadNearExpiredTemplate, parseNearExpiredImport, NearExpiredImportRow, exportStyledExcelWorkbook } from '../lib/excel';
+import { useFeatureFlag } from '../lib/devMode';
 
 interface PendingNearExpiredItem {
   id: string;
@@ -49,6 +49,8 @@ export const NearExpiredRecap: React.FC = () => {
     deleteNearExpired, 
     deleteMultipleNearExpired 
   } = useAppContext();
+  const allowImportExcel = useFeatureFlag('expired_import_excel');
+  const allowStatusActions = useFeatureFlag('expired_status_actions');
 
   // Search & Navigation in Form
   const [productSearchQuery, setProductSearchQuery] = useState('');
@@ -1117,50 +1119,62 @@ export const NearExpiredRecap: React.FC = () => {
   };
 
   // Export to Excel (.xlsx)
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (filteredRecords.length === 0) {
       alert('Tidak ada data untuk diekspor.');
       return;
     }
 
-    const dataToExport = filteredRecords.map((item, index) => {
+    const rows = filteredRecords.map((item, index) => {
       const urgency = getUrgencyInfo(item.expiredDate);
-      return {
-        'No': index + 1,
-        'Nama Produk': item.productName,
-        'No. Batch': item.batch,
-        'Tanggal Expired': item.expiredDate,
-        'Sisa Waktu (Hari)': urgency.days,
-        'Status Urgensi': urgency.label,
-        'Perkiraan Supplier': item.supplierName,
-        'Jumlah (Qty)': item.quantity !== undefined ? item.quantity : '-',
-        'Satuan': item.unit || '-',
-        'Status Penanganan': item.status === 'returned' ? 'Retur ke Supplier' : item.status === 'resolved' ? 'Selesai' : item.status === 'disposed' ? 'Pemusnahan' : 'Menunggu (Pending)',
-        'Catatan': item.notes || '-',
-        'Tanggal Dicatat': item.createdAt ? format(new Date(item.createdAt), 'dd/MM/yyyy HH:mm') : '-'
-      };
+      const statusLabel =
+        item.status === 'returned'
+          ? 'Retur ke Supplier'
+          : item.status === 'resolved'
+            ? 'Selesai'
+            : item.status === 'disposed'
+              ? 'Pemusnahan'
+              : 'Menunggu (Pending)';
+
+      return [
+        index + 1,
+        item.productName,
+        item.batch,
+        item.expiredDate,
+        urgency.days,
+        urgency.label,
+        item.supplierName,
+        item.quantity !== undefined ? item.quantity : '-',
+        item.unit || '-',
+        statusLabel,
+        item.notes || '-',
+        item.createdAt ? format(new Date(item.createdAt), 'dd/MM/yyyy HH:mm') : '-'
+      ];
     });
 
-    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
-    worksheet['!cols'] = [
-      { wch: 5 },  // No
-      { wch: 32 }, // Nama Produk
-      { wch: 16 }, // Batch
-      { wch: 16 }, // Expired
-      { wch: 18 }, // Sisa Hari
-      { wch: 22 }, // Status Urgensi
-      { wch: 28 }, // Perkiraan Supplier
-      { wch: 14 }, // Qty
-      { wch: 10 }, // Satuan
-      { wch: 20 }, // Status Penanganan
-      { wch: 25 }, // Catatan
-      { wch: 20 }, // Tanggal Dicatat
-    ];
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Expired Dekat');
-    const fileName = `Rekap_Produk_Expired_Dekat_${format(new Date(), 'yyyy-MM-dd')}.xlsx`;
-    XLSX.writeFile(workbook, fileName);
+    const fileName = `Rekap_Produk_Expired_Dekat_${format(new Date(), 'yyyy-MM-dd')}`;
+    await exportStyledExcelWorkbook(fileName, [
+      {
+        sheetName: 'Expired Dekat',
+        tableName: 'TabelExpiredDekat',
+        headerColorArgb: 'FF9A3412',
+        columns: [
+          { header: 'No', width: 7, align: 'center', filterButton: false },
+          { header: 'Nama Produk', width: 32, align: 'left' },
+          { header: 'No. Batch', width: 16, align: 'center' },
+          { header: 'Tanggal Expired', width: 16, align: 'center' },
+          { header: 'Sisa Waktu (Hari)', width: 18, align: 'center' },
+          { header: 'Status Urgensi', width: 22, align: 'center' },
+          { header: 'Perkiraan Supplier', width: 26, align: 'left' },
+          { header: 'Jumlah (Qty)', width: 14, align: 'center' },
+          { header: 'Satuan', width: 10, align: 'center' },
+          { header: 'Status Penanganan', width: 20, align: 'center' },
+          { header: 'Catatan', width: 25, align: 'left' },
+          { header: 'Tanggal Dicatat', width: 20, align: 'center' }
+        ],
+        rows
+      }
+    ]);
   };
 
   // Export / Copy to TXT for sharing
@@ -1525,13 +1539,15 @@ export const NearExpiredRecap: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={excelFileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleExcelFileChange}
-            className="hidden"
-          />
+          {allowImportExcel && (
+            <input
+              ref={excelFileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleExcelFileChange}
+              className="hidden"
+            />
+          )}
 
           <button
             type="button"
@@ -1552,25 +1568,29 @@ export const NearExpiredRecap: React.FC = () => {
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={() => downloadNearExpiredTemplate(products, suppliers)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 transition-colors shadow-xs active:scale-95 whitespace-nowrap shrink-0"
-            title="Unduh Template Excel (.xlsx) untuk Import Data Expired Dekat"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-            <span>Template</span>
-          </button>
+          {allowImportExcel && (
+            <>
+              <button
+                type="button"
+                onClick={() => downloadNearExpiredTemplate(products, suppliers)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 transition-colors shadow-xs active:scale-95 whitespace-nowrap shrink-0"
+                title="Unduh Template Excel (.xlsx) untuk Import Data Expired Dekat"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                <span>Template</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => excelFileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs active:scale-95 whitespace-nowrap shrink-0"
-            title="Import Data Expired Dekat dari file Excel (.xlsx / .xls / .csv)"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Import Excel</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => excelFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-xs active:scale-95 whitespace-nowrap shrink-0"
+                title="Import Data Expired Dekat dari file Excel (.xlsx / .xls / .csv)"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Import Excel</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -1759,32 +1779,34 @@ export const NearExpiredRecap: React.FC = () => {
       >
         <div className="space-y-5">
           {/* Quick Excel Import Strip */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200/80">
-            <div className="flex items-center gap-2 text-xs text-neutral-600">
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                Punya banyak data? Gunakan <strong className="text-neutral-900">Import Excel</strong> untuk input massal.
-              </span>
+          {allowImportExcel && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200/80">
+              <div className="flex items-center gap-2 text-xs text-neutral-600">
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Punya banyak data? Gunakan <strong className="text-neutral-900">Import Excel</strong> untuk input massal.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => downloadNearExpiredTemplate(products, suppliers)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Unduh Template</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => excelFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Pilih File Excel</span>
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => downloadNearExpiredTemplate(products, suppliers)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 transition-colors whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Unduh Template</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => excelFileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Pilih File Excel</span>
-              </button>
-            </div>
-          </div>
+          )}
 
           {/* Inline Error / Success / Duplicate Confirmation Feedback */}
           {formError && (
@@ -2575,20 +2597,24 @@ export const NearExpiredRecap: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleBatchMarkStatus('returned')}
-                className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-colors"
-              >
-                Tandai Retur
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBatchMarkStatus('resolved')}
-                className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white transition-colors"
-              >
-                Tandai Selesai
-              </button>
+              {allowStatusActions && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleBatchMarkStatus('returned')}
+                    className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-colors"
+                  >
+                    Tandai Retur
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleBatchMarkStatus('resolved')}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white transition-colors"
+                  >
+                    Tandai Selesai
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleDeleteSelected}
@@ -2713,26 +2739,30 @@ export const NearExpiredRecap: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateNearExpired(item.id, { status: item.status === 'returned' ? 'pending' : 'returned' })}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors shadow-2xs ${
-                          item.status === 'returned' ? 'bg-neutral-200 text-neutral-800' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700'
-                        }`}
-                        title="Tandai Retur"
-                      >
-                        {item.status === 'returned' ? 'Batal Retur' : 'Retur'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateNearExpired(item.id, { status: item.status === 'resolved' ? 'pending' : 'resolved' })}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors shadow-2xs ${
-                          item.status === 'resolved' ? 'bg-emerald-200 text-emerald-900' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
-                        }`}
-                        title="Tandai Selesai"
-                      >
-                        {item.status === 'resolved' ? 'Batal Selesai' : 'Selesai'}
-                      </button>
+                      {allowStatusActions && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => updateNearExpired(item.id, { status: item.status === 'returned' ? 'pending' : 'returned' })}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors shadow-2xs ${
+                              item.status === 'returned' ? 'bg-neutral-200 text-neutral-800' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700'
+                            }`}
+                            title="Tandai Retur"
+                          >
+                            {item.status === 'returned' ? 'Batal Retur' : 'Retur'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateNearExpired(item.id, { status: item.status === 'resolved' ? 'pending' : 'resolved' })}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors shadow-2xs ${
+                              item.status === 'resolved' ? 'bg-emerald-200 text-emerald-900' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+                            }`}
+                            title="Tandai Selesai"
+                          >
+                            {item.status === 'resolved' ? 'Batal Selesai' : 'Selesai'}
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
@@ -3066,19 +3096,21 @@ export const NearExpiredRecap: React.FC = () => {
                   className="w-full px-3.5 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-sm font-medium text-neutral-900 focus:outline-none focus:ring-2 focus:ring-theme-500 focus:bg-white transition-all"
                 />
               </div>
-              <div>
-                <label className="block font-semibold text-neutral-700 mb-1.5">Status</label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as any)}
-                  className="w-full px-3 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-theme-500 focus:bg-white transition-all"
-                >
-                  <option value="pending">Pending</option>
-                  <option value="returned">Diretur</option>
-                  <option value="resolved">Selesai</option>
-                  <option value="disposed">Pemusnahan</option>
-                </select>
-              </div>
+              {allowStatusActions && (
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1.5">Status</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as any)}
+                    className="w-full px-3 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-theme-500 focus:bg-white transition-all"
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="returned">Diretur</option>
+                    <option value="resolved">Selesai</option>
+                    <option value="disposed">Pemusnahan</option>
+                  </select>
+                </div>
+              )}
             </div>
 
             <div>
@@ -3118,7 +3150,7 @@ export const NearExpiredRecap: React.FC = () => {
 
       {/* EXCEL IMPORT PREVIEW MODAL */}
       <FloatingFormModal
-        isOpen={isImportPreviewOpen}
+        isOpen={allowImportExcel && isImportPreviewOpen}
         onClose={() => {
           if (!isExecutingImport) setIsImportPreviewOpen(false);
         }}

@@ -1,16 +1,26 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAppContext } from '../store/AppContext';
-import { Plus, Trash2, Download, Upload, Search, ChevronDown, ChevronLeft, ChevronRight, Edit2, X, Filter, Check, Maximize2, Minimize2, Building2, Package, SlidersHorizontal, FileText, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, Download, Upload, Search, ChevronDown, ChevronLeft, ChevronRight, Edit2, X, Filter, Check, Maximize2, Minimize2, Building2, Package, SlidersHorizontal, FileText, FileSpreadsheet, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Supplier, Product } from '../types';
-import { downloadMasterDataTemplate, parseMasterDataImport, exportProductsToTxt } from '../lib/excel';
+import { downloadMasterDataTemplate, parseMasterDataImport, exportProductsToTxt, exportProductsTemplateToExcel } from '../lib/excel';
 import { OperationProgressModal } from './common/OperationProgressModal';
 import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHistory, clearSearchHistory } from '../lib/searchHistory';
 import { PreviousSearchSection } from './PreviousSearchSection';
 import { FloatingFormModal } from './common/FloatingFormModal';
 import { cn } from '../lib/utils';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const MasterData = () => {
   const { suppliers, products, addSupplier, updateSupplier, deleteSupplier, addProduct, updateProduct, updateProductsBatch, deleteProduct, importMasterData, resetAllProductStocks } = useAppContext();
+  const allowAddSupplier = useFeatureFlag('master_add_supplier');
+  const allowDeleteSupplier = useFeatureFlag('master_delete_supplier');
+  const allowAddProduct = useFeatureFlag('master_add_product');
+  const allowInlineEditProduct = useFeatureFlag('master_inline_edit_product');
+  const allowBulkBottomStock = useFeatureFlag('master_bulk_bottom_stock');
+  const allowResetStocks = useFeatureFlag('master_reset_stocks');
+  const allowExportTxt = useFeatureFlag('master_export_txt');
+  const allowExportExcel = useFeatureFlag('master_export_excel');
+  const allowImportExportExcel = useFeatureFlag('master_import_export_excel');
   
   const [activeTab, setActiveTab] = useState<'suppliers' | 'products'>(() => {
     try {
@@ -652,6 +662,7 @@ export const MasterData = () => {
   };
 
   const handleStartInlineEdit = (product: Product) => {
+    if (!allowInlineEditProduct) return;
     setInlineEditProductId(product.id);
     setInlineDraft({
       name: product.name || '',
@@ -714,6 +725,7 @@ export const MasterData = () => {
   };
 
   const handleInlineQuickBottomStock = async (product: Product, rawValue: string) => {
+    if (!allowInlineEditProduct) return;
     const trimmed = rawValue.trim();
     const parsedVal = trimmed === '' ? null : Math.max(0, Number(trimmed));
     if (parsedVal !== null && isNaN(parsedVal)) return;
@@ -901,6 +913,36 @@ export const MasterData = () => {
     );
   };
 
+  const handleExportProductsExcel = async () => {
+    if (filteredProductsList.length === 0) return;
+
+    const categoryLabel =
+      listCategoryFilter === '__none__'
+        ? 'Tanpa Kategori'
+        : listCategoryFilter.trim();
+
+    const supplierLabel = listSupplierFilter
+      ? (suppliers.find(s => s.id === listSupplierFilter)?.name || '').trim()
+      : '';
+
+    let filename = 'Master Data';
+    if (categoryLabel && supplierLabel) {
+      filename = `${categoryLabel} - ${supplierLabel}`;
+    } else if (categoryLabel) {
+      filename = categoryLabel;
+    } else if (supplierLabel) {
+      filename = supplierLabel;
+    }
+
+    try {
+      await exportProductsTemplateToExcel(filteredProductsList, filename);
+      showToast('success', `${filteredProductsList.length} produk berhasil diekspor ke "${filename}.xlsx".`);
+    } catch (err: any) {
+      console.error('Gagal export Excel produk:', err);
+      showToast('error', `Gagal mengekspor Excel: ${err?.message || 'Terjadi kesalahan'}`);
+    }
+  };
+
   const totalItems = activeTab === 'suppliers' ? filteredSuppliersList.length : filteredProductsList.length;
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
 
@@ -946,27 +988,29 @@ export const MasterData = () => {
             </span>
           </button>
         </div>
-        <div className="flex items-center gap-2 px-0.5 sm:px-0 lg:pr-6 justify-end shrink-0">
-          <button 
-            onClick={() => downloadMasterDataTemplate(suppliers, products)}
-            className="group flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 px-3 py-2 rounded-xl font-medium transition-all text-xs sm:text-sm active:scale-[0.98] whitespace-nowrap"
-            title="Download Excel Template"
-          >
-            <Download className="w-3.5 h-3.5 group-hover:-translate-y-0.5 transition-transform shrink-0" /> 
-            <span>Template</span>
-          </button>
-          <label className="group flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-neutral-900 text-white hover:bg-neutral-800 px-3 py-2 rounded-xl font-medium transition-all text-xs sm:text-sm cursor-pointer active:scale-[0.98] whitespace-nowrap">
-            <Upload className="w-3.5 h-3.5 group-hover:-translate-y-0.5 transition-transform shrink-0" /> 
-            <span>Import</span>
-            <input 
-              type="file" 
-              accept=".xlsx, .xls" 
-              className="hidden" 
-              ref={fileInputRef}
-              onChange={handleImport}
-            />
-          </label>
-        </div>
+        {allowImportExportExcel && (
+          <div className="flex items-center gap-2 px-0.5 sm:px-0 lg:pr-6 justify-end shrink-0">
+            <button 
+              onClick={() => downloadMasterDataTemplate(suppliers, products)}
+              className="group flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 px-3 py-2 rounded-xl font-medium transition-all text-xs sm:text-sm active:scale-[0.98] whitespace-nowrap"
+              title="Download Excel Template"
+            >
+              <Download className="w-3.5 h-3.5 group-hover:-translate-y-0.5 transition-transform shrink-0" /> 
+              <span>Template</span>
+            </button>
+            <label className="group flex-1 sm:flex-none flex items-center justify-center gap-1.5 bg-neutral-900 text-white hover:bg-neutral-800 px-3 py-2 rounded-xl font-medium transition-all text-xs sm:text-sm cursor-pointer active:scale-[0.98] whitespace-nowrap">
+              <Upload className="w-3.5 h-3.5 group-hover:-translate-y-0.5 transition-transform shrink-0" /> 
+              <span>Import</span>
+              <input 
+                type="file" 
+                accept=".xlsx, .xls" 
+                className="hidden" 
+                ref={fileInputRef}
+                onChange={handleImport}
+              />
+            </label>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 min-h-0 p-3 sm:p-4 lg:p-6 flex flex-col gap-4 sm:overflow-hidden relative">
@@ -994,7 +1038,7 @@ export const MasterData = () => {
 
         {/* Floating Input Modal */}
         <FloatingFormModal
-          isOpen={isFormModalOpen || isFormFullscreen}
+          isOpen={(activeTab === 'suppliers' ? allowAddSupplier : allowAddProduct) && (isFormModalOpen || isFormFullscreen)}
           onClose={handleCloseFormModal}
           title={
             activeTab === 'suppliers'
@@ -1500,24 +1544,26 @@ export const MasterData = () => {
               </div>
               
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeTab === 'suppliers') {
-                      setEditingSupplierId(null);
-                      setSupplierName('');
-                    } else {
-                      setEditingProductId(null);
-                      handleResetProductFields();
-                      setTimeout(() => productNameInputRef.current?.focus(), 80);
-                    }
-                    setIsFormModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold bg-theme-600 hover:bg-theme-700 text-white transition-all shadow-sm active:scale-95 whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah {activeTab === 'suppliers' ? 'Supplier' : 'Produk'}</span>
-                </button>
+                {(activeTab === 'suppliers' ? allowAddSupplier : allowAddProduct) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeTab === 'suppliers') {
+                        setEditingSupplierId(null);
+                        setSupplierName('');
+                      } else {
+                        setEditingProductId(null);
+                        handleResetProductFields();
+                        setTimeout(() => productNameInputRef.current?.focus(), 80);
+                      }
+                      setIsFormModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold bg-theme-600 hover:bg-theme-700 text-white transition-all shadow-sm active:scale-95 whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah {activeTab === 'suppliers' ? 'Supplier' : 'Produk'}</span>
+                  </button>
+                )}
 
                 {activeTab === 'products' && (
                   <>
@@ -1528,45 +1574,67 @@ export const MasterData = () => {
                     >
                       {isListFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const hasNoBottomCount = products.filter(p => p.bottomStock === undefined || p.bottomStock === null || p.bottomStock === 0).length;
-                        setBulkBottomStockScope(hasNoBottomCount > 0 ? 'none' : 'filtered');
-                        setIsBulkBottomStockModalOpen(true);
-                      }}
-                      disabled={products.length === 0}
-                      className="px-2.5 py-1.5 text-theme-700 hover:bg-theme-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors active:scale-95 bg-white border border-theme-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
-                      title="Setting Butom Stok Massal"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                      <span className="hidden sm:inline">Set Butom Stok</span>
-                      <span className="sm:hidden">Butom</span>
-                    </button>
-                    <button
-                      onClick={handleExportProductsTxt}
-                      disabled={filteredProductsList.length === 0}
-                      className="px-2.5 py-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors active:scale-95 bg-white border border-emerald-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
-                      title={filteredProductsList.length === 0 ? "Tidak ada data produk untuk diexport" : `Export ${filteredProductsList.length} nama item produk ke file .txt`}
-                    >
-                      <FileText className="w-3.5 h-3.5 shrink-0" />
-                      <span className="hidden sm:inline">Export TXT</span>
-                      <span className="sm:hidden">TXT</span>
-                    </button>
-                    <button
-                      onClick={async () => {
-                        if (window.confirm("AWAS: Apakah Anda yakin ingin mengatur SEMUA stok produk menjadi 0? Tindakan ini tidak dapat dibatalkan!")) {
-                          await resetAllProductStocks();
-                          alert("Semua stok produk berhasil di-nol-kan.");
+                    {allowBulkBottomStock && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasNoBottomCount = products.filter(p => p.bottomStock === undefined || p.bottomStock === null || p.bottomStock === 0).length;
+                          setBulkBottomStockScope(hasNoBottomCount > 0 ? 'none' : 'filtered');
+                          setIsBulkBottomStockModalOpen(true);
+                        }}
+                        disabled={products.length === 0}
+                        className="px-2.5 py-1.5 text-theme-700 hover:bg-theme-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors active:scale-95 bg-white border border-theme-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
+                        title="Setting Butom Stok Massal"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden sm:inline">Set Butom Stok</span>
+                        <span className="sm:hidden">Butom</span>
+                      </button>
+                    )}
+                    {allowExportTxt && (
+                      <button
+                        onClick={handleExportProductsTxt}
+                        disabled={filteredProductsList.length === 0}
+                        className="px-2.5 py-1.5 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors active:scale-95 bg-white border border-emerald-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
+                        title={filteredProductsList.length === 0 ? "Tidak ada data produk untuk diexport" : `Export ${filteredProductsList.length} nama item produk ke file .txt`}
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden sm:inline">Export TXT</span>
+                        <span className="sm:hidden">TXT</span>
+                      </button>
+                    )}
+                    {allowExportExcel && (
+                      <button
+                        onClick={handleExportProductsExcel}
+                        disabled={filteredProductsList.length === 0}
+                        className="px-2.5 py-1.5 text-teal-700 hover:bg-teal-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors active:scale-95 bg-white border border-teal-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
+                        title={
+                          filteredProductsList.length === 0
+                            ? "Tidak ada data produk untuk diexport"
+                            : `Export ${filteredProductsList.length} produk ke Excel (No, Nama Barang, Stok, Qty Pengajuan Order, QTY Order)`
                         }
-                      }}
-                      className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors active:scale-95 bg-white border border-rose-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
-                      title="Jadikan Semua Stok 0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 shrink-0" /> 
-                      <span className="hidden sm:inline">Reset Semua Stok</span>
-                      <span className="sm:hidden">Reset Stok</span>
-                    </button>
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden sm:inline">Export Excel</span>
+                        <span className="sm:hidden">Excel</span>
+                      </button>
+                    )}
+                    {allowResetStocks && (
+                      <button
+                        onClick={async () => {
+                          if (window.confirm("AWAS: Apakah Anda yakin ingin mengatur SEMUA stok produk menjadi 0? Tindakan ini tidak dapat dibatalkan!")) {
+                            await resetAllProductStocks();
+                            alert("Semua stok produk berhasil di-nol-kan.");
+                          }
+                        }}
+                        className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors active:scale-95 bg-white border border-rose-200 shadow-sm flex items-center gap-1.5 text-xs font-bold whitespace-nowrap"
+                        title="Jadikan Semua Stok 0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" /> 
+                        <span className="hidden sm:inline">Reset Semua Stok</span>
+                        <span className="sm:hidden">Reset Stok</span>
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -1897,26 +1965,30 @@ export const MasterData = () => {
                           </div>
 
                           <div className="flex items-center gap-2 pt-2 border-t border-theme-100 mt-2">
-                            <button
-                              onClick={() => {
-                                handleEditSupplier(s);
-                              }}
-                              className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 bg-theme-100 hover:bg-theme-200 text-theme-800 font-bold text-xs rounded-xl py-2 px-2.5 transition-colors active:scale-[0.98] whitespace-nowrap"
-                            >
-                              <Edit2 className="w-3.5 h-3.5 shrink-0" />
-                              Edit Supplier
-                            </button>
-                            <button
-                              onClick={() => {
-                                if (window.confirm(`Hapus supplier "${s.name}"?`)) {
-                                  deleteSupplier(s.id);
-                                }
-                              }}
-                              className="min-h-[40px] flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs rounded-xl py-2 px-2.5 border border-rose-200 transition-colors active:scale-[0.98] whitespace-nowrap"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                              Hapus
-                            </button>
+                            {allowAddSupplier && (
+                              <button
+                                onClick={() => {
+                                  handleEditSupplier(s);
+                                }}
+                                className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 bg-theme-100 hover:bg-theme-200 text-theme-800 font-bold text-xs rounded-xl py-2 px-2.5 transition-colors active:scale-[0.98] whitespace-nowrap"
+                              >
+                                <Edit2 className="w-3.5 h-3.5 shrink-0" />
+                                Edit Supplier
+                              </button>
+                            )}
+                            {allowDeleteSupplier && (
+                              <button
+                                onClick={() => {
+                                  if (window.confirm(`Hapus supplier "${s.name}"?`)) {
+                                    deleteSupplier(s.id);
+                                  }
+                                }}
+                                className="min-h-[40px] flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs rounded-xl py-2 px-2.5 border border-rose-200 transition-colors active:scale-[0.98] whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                Hapus
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -1948,20 +2020,24 @@ export const MasterData = () => {
                               <td className="py-3 px-4 text-sm text-theme-700 text-center font-medium">{count}</td>
                               <td className="py-3 px-4 text-right">
                                 <div className="flex items-center justify-end gap-1">
-                                  <button onClick={() => handleEditSupplier(s)} className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors" title="Edit">
-                                    <Edit2 className="w-4 h-4" />
-                                  </button>
-                                  <button 
-                                    onClick={() => {
-                                      if (window.confirm(`Hapus supplier "${s.name}"?`)) {
-                                        deleteSupplier(s.id);
-                                      }
-                                    }} 
-                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors" 
-                                    title="Hapus"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
+                                  {allowAddSupplier && (
+                                    <button onClick={() => handleEditSupplier(s)} className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors" title="Edit">
+                                      <Edit2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                  {allowDeleteSupplier && (
+                                    <button 
+                                      onClick={() => {
+                                        if (window.confirm(`Hapus supplier "${s.name}"?`)) {
+                                          deleteSupplier(s.id);
+                                        }
+                                      }} 
+                                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors" 
+                                      title="Hapus"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -2006,7 +2082,7 @@ export const MasterData = () => {
                     paginatedProductsList.map(p => {
                       const supplier = suppliers.find(s => s.id === p.supplierId);
                       const isLow = p.bottomStock !== undefined && p.bottomStock !== null && (p.stock || 0) <= p.bottomStock;
-                      const isInlineEditing = inlineEditProductId === p.id;
+                      const isInlineEditing = allowInlineEditProduct && inlineEditProductId === p.id;
                       const isSavingRow = isSavingInlineId === p.id;
                       
                       if (isInlineEditing) {
@@ -2272,6 +2348,7 @@ export const MasterData = () => {
                                     key={`${p.id}-card-bs-${p.bottomStock ?? 'empty'}`}
                                     type="number"
                                     min="0"
+                                    disabled={!allowInlineEditProduct}
                                     defaultValue={p.bottomStock ?? ''}
                                     onBlur={(e) => handleInlineQuickBottomStock(p, e.target.value)}
                                     onKeyDown={(e) => {
@@ -2279,7 +2356,7 @@ export const MasterData = () => {
                                         (e.target as HTMLInputElement).blur();
                                       }
                                     }}
-                                    className="w-16 px-1.5 py-0.5 text-xs border border-theme-300 rounded-lg bg-white focus:ring-2 focus:ring-theme-500 outline-none text-center font-bold text-theme-900 tabular-nums"
+                                    className="w-16 px-1.5 py-0.5 text-xs border border-theme-300 rounded-lg bg-white focus:ring-2 focus:ring-theme-500 outline-none text-center font-bold text-theme-900 tabular-nums disabled:bg-neutral-100 disabled:text-neutral-500"
                                     placeholder="-"
                                     title="Isi langsung Butom Stok lalu tekan Enter"
                                   />
@@ -2290,13 +2367,15 @@ export const MasterData = () => {
 
                             {/* Card Action Buttons */}
                             <div className="flex items-center gap-2 pt-2 border-t border-theme-100">
-                              <button
-                                onClick={() => handleStartInlineEdit(p)}
-                                className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 bg-theme-100 hover:bg-theme-200 text-theme-800 font-bold text-xs rounded-xl py-2 px-2.5 transition-colors active:scale-[0.98] whitespace-nowrap"
-                              >
-                                <Edit2 className="w-3.5 h-3.5 shrink-0" />
-                                Edit Produk
-                              </button>
+                              {allowInlineEditProduct && (
+                                <button
+                                  onClick={() => handleStartInlineEdit(p)}
+                                  className="flex-1 min-h-[40px] flex items-center justify-center gap-1.5 bg-theme-100 hover:bg-theme-200 text-theme-800 font-bold text-xs rounded-xl py-2 px-2.5 transition-colors active:scale-[0.98] whitespace-nowrap"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5 shrink-0" />
+                                  Edit Produk
+                                </button>
+                              )}
                               <button
                                 onClick={() => {
                                   if (window.confirm(`Hapus produk "${p.name}"?`)) {
@@ -2337,7 +2416,7 @@ export const MasterData = () => {
                       ) : (
                         paginatedProductsList.map(p => {
                           const isLow = p.bottomStock !== undefined && p.bottomStock !== null && (p.stock || 0) <= p.bottomStock;
-                          const isInlineEditing = inlineEditProductId === p.id;
+                          const isInlineEditing = allowInlineEditProduct && inlineEditProductId === p.id;
                           const isSavingRow = isSavingInlineId === p.id;
 
                           if (isInlineEditing) {
@@ -2520,6 +2599,7 @@ export const MasterData = () => {
                                   key={`${p.id}-bs-${p.bottomStock ?? 'empty'}`}
                                   type="number"
                                   min="0"
+                                  disabled={!allowInlineEditProduct}
                                   defaultValue={p.bottomStock ?? ''}
                                   onBlur={(e) => handleInlineQuickBottomStock(p, e.target.value)}
                                   onKeyDown={(e) => {
@@ -2527,7 +2607,7 @@ export const MasterData = () => {
                                       (e.target as HTMLInputElement).blur();
                                     }
                                   }}
-                                  className="w-16 px-2 py-1 text-xs border border-theme-200 hover:border-theme-300 rounded-lg bg-white focus:ring-2 focus:ring-theme-500 outline-none text-center font-bold text-theme-900 tabular-nums transition-colors"
+                                  className="w-16 px-2 py-1 text-xs border border-theme-200 hover:border-theme-300 rounded-lg bg-white focus:ring-2 focus:ring-theme-500 outline-none text-center font-bold text-theme-900 tabular-nums transition-colors disabled:bg-neutral-100 disabled:text-neutral-500"
                                   placeholder="-"
                                   title="Isi langsung Butom Stok lalu tekan Enter"
                                 />
@@ -2544,9 +2624,11 @@ export const MasterData = () => {
                               <td className="py-3 px-3 text-sm text-theme-900">{p.location || '-'}</td>
                               <td className="py-3 px-3 text-right">
                                 <div className="flex items-center justify-end gap-1">
-                                  <button onClick={() => handleStartInlineEdit(p)} className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors" title="Edit langsung di baris">
-                                    <Edit2 className="w-4 h-4" />
-                                  </button>
+                                  {allowInlineEditProduct && (
+                                    <button onClick={() => handleStartInlineEdit(p)} className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors" title="Edit langsung di baris">
+                                      <Edit2 className="w-4 h-4" />
+                                    </button>
+                                  )}
                                   <button 
                                     onClick={() => {
                                       if (window.confirm(`Hapus produk "${p.name}"?`)) {
@@ -2675,7 +2757,7 @@ export const MasterData = () => {
       )}
 
       {/* Bulk Set Bottom Stock Modal */}
-      {isBulkBottomStockModalOpen && (
+      {allowBulkBottomStock && isBulkBottomStockModalOpen && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <div className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-theme-200 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between mb-4">

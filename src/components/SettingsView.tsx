@@ -24,6 +24,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { UserGuide } from './UserGuide';
 import { DbPinModal } from './common/DbPinModal';
 import { Clock as LiveClock } from './Clock';
+import { FeatureFlagKey, useAllFeatureFlags, useSecretVersionTap } from '../lib/devMode';
 
 export type SettingsSubTab = 'profile' | 'appearance' | 'database' | 'data' | 'guide' | 'about';
 
@@ -54,6 +55,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
   });
   const [isProtectedTabsUnlocked, setIsProtectedTabsUnlocked] = useState(false);
   const [pendingProtectedTab, setPendingProtectedTab] = useState<SettingsSubTab | null>(null);
+  const featureFlags = useAllFeatureFlags();
+  const handleSecretVersionTap = useSecretVersionTap();
+  const pinProtectionEnabled = featureFlags.settings_pin_protection !== false;
 
   useEffect(() => {
     if (!isVisible) {
@@ -64,7 +68,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
   }, [isVisible]);
 
   const handleSelectSubTab = (tab: SettingsSubTab) => {
-    if (isProtectedSettingsSubTab(tab) && !isProtectedTabsUnlocked) {
+    if (isProtectedSettingsSubTab(tab) && pinProtectionEnabled && !isProtectedTabsUnlocked) {
       setPendingProtectedTab(tab);
       return;
     }
@@ -431,6 +435,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
 
   const handleProviderChange = (provider: DbProvider) => {
     if (provider === dbProvider) return;
+    if (!pinProtectionEnabled) {
+      if (provider === 'firebase') {
+        resetFirebaseQuotaStatus();
+      }
+      updateSettings({ ...settings, dbProvider: provider });
+      return;
+    }
     setPendingProvider(provider);
   };
 
@@ -632,7 +643,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
                   Tentang Aplikasi & Hak Cipta
                 </h3>
                 {/* APPLICATION VERSION BADGE PROMINENT */}
-                <span className="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-black bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1 shadow-2xs">
+                <span
+                  onClick={handleSecretVersionTap}
+                  className="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-xs font-black bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1 shadow-2xs select-none cursor-default"
+                >
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
                   Versi Aplikasi: v3.2.0 Pro Edition
                 </span>
@@ -773,7 +787,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
                   <Info className="w-3 h-3 text-neutral-600" />
                   Spesifikasi Aplikasi
                 </span>
-                <span className="text-xs font-mono font-black text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-md border border-emerald-300">
+                <span
+                  onClick={handleSecretVersionTap}
+                  className="text-xs font-mono font-black text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-md border border-emerald-300 select-none cursor-default"
+                >
                   v3.2.0 Pro
                 </span>
               </div>
@@ -788,7 +805,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between py-1.5 border-b border-neutral-100">
                   <span className="text-neutral-500 font-medium">Versi Aplikasi</span>
-                  <span className="font-black text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                  <span
+                    onClick={handleSecretVersionTap}
+                    className="font-black text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md select-none cursor-default"
+                  >
                     v3.2.0 Pro Edition
                   </span>
                 </div>
@@ -854,6 +874,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
 
   const settingsTabs: Array<{
     id: SettingsSubTab;
+    flagKey: FeatureFlagKey;
     label: string;
     shortDesc: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -862,6 +883,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
   }> = [
     {
       id: 'profile',
+      flagKey: 'settings_subtab_profile',
       label: 'Profil Perusahaan',
       shortDesc: 'Identitas, kontak & logo',
       icon: Building2,
@@ -869,6 +891,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
     },
     {
       id: 'appearance',
+      flagKey: 'settings_subtab_appearance',
       label: 'Tampilan & Tema',
       shortDesc: '10 Tema 3D & navigasi',
       icon: Palette,
@@ -877,6 +900,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
     },
     {
       id: 'database',
+      flagKey: 'settings_subtab_database',
       label: 'Database & Cloud',
       shortDesc: activeProvider === 'supabase' ? 'Supabase Aktif' : activeProvider === 'firebase' ? 'Firebase Aktif' : 'Offline Lokal',
       icon: Database,
@@ -884,6 +908,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
     },
     {
       id: 'data',
+      flagKey: 'settings_subtab_data',
       label: 'Data & Sistem',
       shortDesc: 'Retensi, backup & reset',
       icon: ShieldCheck,
@@ -891,6 +916,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
     },
     {
       id: 'guide',
+      flagKey: 'settings_subtab_guide',
       label: 'Panduan Lengkap',
       shortDesc: 'Alur kerja & simulasi',
       icon: BookOpen,
@@ -899,6 +925,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
     },
     {
       id: 'about',
+      flagKey: 'settings_subtab_about',
       label: 'Tentang Aplikasi',
       shortDesc: 'Versi, lisensi & info',
       icon: Award,
@@ -906,6 +933,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
       group: 'bantuan'
     }
   ];
+
+  const visibleSettingsTabs = settingsTabs.filter((t) => featureFlags[t.flagKey] !== false);
+
+  useEffect(() => {
+    if (visibleSettingsTabs.length > 0 && !visibleSettingsTabs.some((t) => t.id === activeSubTab)) {
+      const nextSafe = visibleSettingsTabs.find((t) => !isProtectedSettingsSubTab(t.id) || !pinProtectionEnabled || isProtectedTabsUnlocked) || visibleSettingsTabs[0];
+      if (nextSafe) {
+        setActiveSubTab(nextSafe.id);
+      }
+    }
+  }, [visibleSettingsTabs, activeSubTab, pinProtectionEnabled, isProtectedTabsUnlocked]);
 
   const activeThemeDisplayMap: Record<string, string> = {
     default: 'Sage Green 3D',
@@ -945,18 +983,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
 
           {/* Compact Status Overview Chips */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleSelectSubTab('database')}
-              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
-              title={isProtectedTabsUnlocked ? "Buka tab Database & Cloud" : "Buka tab Database & Cloud (Perlu PIN)"}
-            >
-              <Database className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{activeProvider === 'supabase' ? 'Supabase' : activeProvider === 'firebase' ? 'Firebase' : 'Offline'}</span>
-              {!isProtectedTabsUnlocked && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
-            </button>
+            {featureFlags.settings_subtab_database !== false && (
+              <button
+                type="button"
+                onClick={() => handleSelectSubTab('database')}
+                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                title={!pinProtectionEnabled || isProtectedTabsUnlocked ? "Buka tab Database & Cloud" : "Buka tab Database & Cloud (Perlu PIN)"}
+              >
+                <Database className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{activeProvider === 'supabase' ? 'Supabase' : activeProvider === 'firebase' ? 'Firebase' : 'Offline'}</span>
+                {pinProtectionEnabled && !isProtectedTabsUnlocked && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
+              </button>
+            )}
 
-            {isProtectedTabsUnlocked && (
+            {pinProtectionEnabled && isProtectedTabsUnlocked && (
               <button
                 type="button"
                 onClick={handleLockProtectedTabs}
@@ -968,20 +1008,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => handleSelectSubTab('appearance')}
-              className="px-3 py-1.5 rounded-xl bg-theme-50 hover:bg-theme-100/80 border border-theme-200 text-theme-800 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
-              title="Buka tab Tampilan & Tema"
-            >
-              <Palette className="w-3.5 h-3.5 text-theme-600" />
-              <span>{currentThemeLabel}</span>
-            </button>
+            {featureFlags.settings_subtab_appearance !== false && (
+              <button
+                type="button"
+                onClick={() => handleSelectSubTab('appearance')}
+                className="px-3 py-1.5 rounded-xl bg-theme-50 hover:bg-theme-100/80 border border-theme-200 text-theme-800 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                title="Buka tab Tampilan & Tema"
+              >
+                <Palette className="w-3.5 h-3.5 text-theme-600" />
+                <span>{currentThemeLabel}</span>
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={() => handleSelectSubTab('about')}
-              className="px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-emerald-300 border border-neutral-800 text-xs font-black flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              onClick={() => {
+                handleSecretVersionTap();
+                if (featureFlags.settings_subtab_about !== false) {
+                  handleSelectSubTab('about');
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-emerald-300 border border-neutral-800 text-xs font-black flex items-center gap-1.5 transition-colors whitespace-nowrap select-none"
               title="Buka tab Tentang Aplikasi"
             >
               <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
@@ -999,10 +1046,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
                 Konfigurasi & Sistem
               </span>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-                {settingsTabs.filter((t) => t.group === 'pengaturan').map((tab) => {
+                {visibleSettingsTabs.filter((t) => t.group === 'pengaturan').map((tab) => {
                   const Icon = tab.icon;
                   const isActive = activeSubTab === tab.id;
-                  const isLockedTab = isProtectedSettingsSubTab(tab.id);
+                  const isLockedTab = pinProtectionEnabled && isProtectedSettingsSubTab(tab.id);
                   return (
                     <button
                       key={tab.id}
@@ -1066,7 +1113,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
                 Bantuan & Informasi
               </span>
               <div className="grid grid-cols-2 gap-2">
-                {settingsTabs.filter((t) => t.group === 'bantuan').map((tab) => {
+                {visibleSettingsTabs.filter((t) => t.group === 'bantuan').map((tab) => {
                   const Icon = tab.icon;
                   const isActive = activeSubTab === tab.id;
                   return (
@@ -2024,7 +2071,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
       )}
 
       {/* LOCKED GATE GUARD IF PROTECTED TAB SELECTED WITHOUT PIN */}
-      {isProtectedSettingsSubTab(activeSubTab) && !isProtectedTabsUnlocked && (
+      {isProtectedSettingsSubTab(activeSubTab) && pinProtectionEnabled && !isProtectedTabsUnlocked && (
         <div className="bg-white rounded-[2rem] border border-theme-200 shadow-sm p-6 sm:p-10 text-center max-w-lg mx-auto my-4 animate-in fade-in duration-200">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto mb-4 shadow-xs">
             <Lock className="w-7 h-7" />
@@ -2056,7 +2103,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
       )}
 
       {/* TAB 3: DATABASE & CLOUD */}
-      {activeSubTab === 'database' && isProtectedTabsUnlocked && (
+      {activeSubTab === 'database' && (!pinProtectionEnabled || isProtectedTabsUnlocked) && (
         <div className="flex flex-col gap-4 lg:gap-6 animate-in fade-in duration-200">
           {/* DATABASE PROVIDER SELECTION */}
           <div className="bg-white rounded-[2rem] border border-theme-200 shadow-sm overflow-hidden p-4 sm:p-5 lg:p-8 relative">
@@ -2589,7 +2636,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
       )}
 
       {/* TAB 4: DATA & SISTEM */}
-      {activeSubTab === 'data' && isProtectedTabsUnlocked && (
+      {activeSubTab === 'data' && (!pinProtectionEnabled || isProtectedTabsUnlocked) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 animate-in fade-in duration-200">
           {/* Left: Auto-Delete & Data Retention */}
           <div className="lg:col-span-7 bg-white rounded-[2rem] border border-theme-200 shadow-sm overflow-hidden p-4 sm:p-5 lg:p-7 flex flex-col justify-between">
@@ -2950,7 +2997,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateTab, defau
                   <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
                     Tentang Aplikasi Launcher
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black">
+                  <span
+                    onClick={handleSecretVersionTap}
+                    className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black select-none cursor-default"
+                  >
                     Versi Aplikasi: v3.2.0 Pro
                   </span>
                 </div>

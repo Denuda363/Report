@@ -7,9 +7,13 @@ import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHist
 import { PreviousSearchSection } from './PreviousSearchSection';
 import { FloatingFormModal } from './common/FloatingFormModal';
 import { cn } from '../lib/utils';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const StockOut = () => {
   const { stockOuts, products, addStockOut, updateStockOut, deleteStockOut, updateProduct, userId, addReport, reports, addStockOutsBatch } = useAppContext();
+  const allowBatchQueue = useFeatureFlag('stockout_batch_queue');
+  const allowQuickReportSync = useFeatureFlag('stockout_quick_report_sync');
+  const allowSearchHistory = useFeatureFlag('stockout_search_history');
   
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [startDate, setStartDate] = useState(format(subDays(new Date(), 6), 'yyyy-MM-dd'));
@@ -104,7 +108,7 @@ export const StockOut = () => {
         await updateProduct({ ...product, stock: newStock });
         
         // Auto add to daily report if stock is below bottomStock
-        if (product.bottomStock !== undefined && newStock < product.bottomStock) {
+        if (allowQuickReportSync && product.bottomStock !== undefined && newStock < product.bottomStock) {
           const existsToday = reports.some(r => r.date === s.date && r.productId === product.id);
           if (!existsToday) {
             await addReport({
@@ -189,7 +193,7 @@ export const StockOut = () => {
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const isShowingPrevious = (!isTypingNew || !searchQuery.trim()) && !!lastSearchQuery && previousProducts.length > 0;
+    const isShowingPrevious = allowSearchHistory && (!isTypingNew || !searchQuery.trim()) && !!lastSearchQuery && previousProducts.length > 0;
     const activeList = isShowingPrevious ? previousProducts : filteredProducts;
 
     if (!isProductDropdownOpen) {
@@ -197,7 +201,7 @@ export const StockOut = () => {
         e.preventDefault();
         setIsProductDropdownOpen(true);
         setHighlightedIndex(0);
-        if (!lastSearchQuery) {
+        if (!allowSearchHistory || !lastSearchQuery) {
           setIsTypingNew(true);
         }
       } else if (e.key === 'Enter' && selectedProduct) {
@@ -264,7 +268,11 @@ export const StockOut = () => {
   const handleFormInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleAddPending();
+      if (allowBatchQueue) {
+        handleAddPending();
+      } else {
+        handleSaveAll();
+      }
     }
   };
   
@@ -288,7 +296,7 @@ export const StockOut = () => {
       return;
     }
 
-    const itemsToProcess: PendingOutItem[] = [...pendingItems];
+    const itemsToProcess: PendingOutItem[] = allowBatchQueue ? [...pendingItems] : [];
     if (selectedProduct && currentQty && Number(currentQty) > 0) {
       itemsToProcess.push({
         id: Math.random().toString(36).substr(2, 9),
@@ -331,7 +339,7 @@ export const StockOut = () => {
           };
           productsToUpdateMap.set(item.productId, updatedProd);
           
-          if (product.bottomStock !== undefined && newStock < product.bottomStock) {
+          if (allowQuickReportSync && product.bottomStock !== undefined && newStock < product.bottomStock) {
             const existsToday = reports.some(r => r.date === date && r.productId === product.id) ||
                                 lowStockReportsToAdd.some(r => r.date === date && r.productId === product.id);
             if (!existsToday) {
@@ -373,7 +381,7 @@ export const StockOut = () => {
       if (!(isFormOpen || isFormFullscreen)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        const hasPending = pendingItems.length > 0 || (selectedProduct && currentQty && Number(currentQty) > 0);
+        const hasPending = (allowBatchQueue && pendingItems.length > 0) || (selectedProduct && currentQty && Number(currentQty) > 0);
         if (!isSaving && hasPending) {
           handleSaveAll();
         }
@@ -413,7 +421,7 @@ export const StockOut = () => {
     if (!selectedProduct) return null;
     return products.find(p => p.id === selectedProduct.id) || null;
   }, [selectedProduct, products]);
-  const totalSaveCount = pendingItems.length + (selectedProduct && currentQty && Number(currentQty) > 0 ? 1 : 0);
+  const totalSaveCount = (allowBatchQueue ? pendingItems.length : 0) + (selectedProduct && currentQty && Number(currentQty) > 0 ? 1 : 0);
 
   return (
     <div className="sm:h-full flex flex-col gap-4 pb-4 w-full max-w-[1600px] mx-auto relative">
@@ -575,7 +583,7 @@ export const StockOut = () => {
 
               {isProductDropdownOpen && (
                 <div className="absolute top-full left-0 right-0 mt-1.5 max-h-64 overflow-y-auto bg-white border border-neutral-200 rounded-xl shadow-xl z-[60] py-1">
-                  {(!isTypingNew || !searchQuery.trim()) && lastSearchQuery && (
+                  {allowSearchHistory && (!isTypingNew || !searchQuery.trim()) && lastSearchQuery && (
                     <PreviousSearchSection
                       lastQuery={lastSearchQuery}
                       results={previousProducts}
@@ -600,7 +608,7 @@ export const StockOut = () => {
                     />
                   )}
 
-                  {isTypingNew && (searchQuery.trim() || !lastSearchQuery) ? (
+                  {(isTypingNew || !allowSearchHistory) && (searchQuery.trim() || !lastSearchQuery || !allowSearchHistory) ? (
                     filteredProducts.length === 0 ? (
                       <div className="px-4 py-3 text-xs text-neutral-500 text-center">
                         Tidak ada produk ditemukan untuk &quot;{searchQuery}&quot;.
@@ -633,7 +641,7 @@ export const StockOut = () => {
                       </div>
                     )
                   ) : (
-                    !lastSearchQuery && (
+                    (!lastSearchQuery || !allowSearchHistory) && (
                       <div className="px-4 py-3 text-xs text-neutral-500 text-center">
                         Ketik nama produk atau tekan panah bawah untuk memilih.
                       </div>
@@ -704,7 +712,7 @@ export const StockOut = () => {
           </div>
 
           {/* Pending Queue */}
-          {pendingItems.length > 0 && (
+          {allowBatchQueue && pendingItems.length > 0 && (
             <div className="pt-4 border-t border-neutral-200/80 space-y-2.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
@@ -754,14 +762,16 @@ export const StockOut = () => {
             </button>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleAddPending}
-                className="px-4 py-2.5 bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-300 rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah ke Antrean</span>
-              </button>
+              {allowBatchQueue && (
+                <button
+                  type="button"
+                  onClick={handleAddPending}
+                  className="px-4 py-2.5 bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-300 rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah ke Antrean</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -811,7 +821,7 @@ export const StockOut = () => {
             >
               <Plus className="w-4 h-4" />
               <span>Input Pengeluaran</span>
-              {pendingItems.length > 0 && (
+              {allowBatchQueue && pendingItems.length > 0 && (
                 <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-extrabold">
                   {pendingItems.length}
                 </span>

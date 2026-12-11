@@ -12,6 +12,7 @@ import { cn } from '../../lib/utils';
 import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, clearSearchHistory } from '../../lib/searchHistory';
 import { PreviousSearchSection } from '../PreviousSearchSection';
 import { FloatingFormModal } from '../common/FloatingFormModal';
+import { useAllFeatureFlags } from '../../lib/devMode';
 
 export interface PendingReportItem {
   id: string;
@@ -127,6 +128,11 @@ export const DailyReportForm: React.FC<DailyReportFormProps> = ({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [selectedSupplierForNew, setSelectedSupplierForNew] = useState('');
   const [isCustomUnit, setIsCustomUnit] = useState(false);
+  const featureFlags = useAllFeatureFlags();
+  const isAutocompleteEnabled = featureFlags.report_autocomplete !== false;
+  const isSearchHistoryEnabled = featureFlags.report_search_history !== false;
+  const isBottomStockInlineEnabled = featureFlags.report_bottom_stock_inline_form !== false;
+  const isQueueBatchEnabled = featureFlags.report_queue_batch !== false;
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -605,9 +611,9 @@ export const DailyReportForm: React.FC<DailyReportFormProps> = ({
             )}
 
             {/* Dropdown Menu */}
-            {isDropdownOpen && (
+            {isAutocompleteEnabled && isDropdownOpen && (
               <div className="absolute z-50 w-full mt-1.5 bg-white border border-neutral-200 rounded-2xl shadow-xl max-h-72 overflow-y-auto overflow-x-hidden animate-in fade-in slide-in-from-top-1 duration-150">
-                {(!isTypingNew || !searchQuery.trim()) && lastSearchQuery && (
+                {isSearchHistoryEnabled && (!isTypingNew || !searchQuery.trim()) && lastSearchQuery && (
                   <PreviousSearchSection
                     lastQuery={lastSearchQuery}
                     results={previousProducts}
@@ -806,63 +812,65 @@ export const DailyReportForm: React.FC<DailyReportFormProps> = ({
           </div>
 
           {/* Bottom Stock Setup (always visible so user can view & set bottom stock directly) */}
-          <div className={cn(
-            "px-3.5 py-3 border rounded-xl space-y-1.5 transition-colors",
-            selectedProduct && (selectedProduct.bottomStock === undefined || selectedProduct.bottomStock === null || selectedProduct.bottomStock === 0)
-              ? "bg-amber-50/70 border-amber-200"
-              : "bg-neutral-50/80 border-neutral-200"
-          )}>
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-xs font-semibold text-neutral-800">
-                Stok Minimum (Bottom Stock)
-              </label>
-              <span className={cn(
-                "text-[11px] font-medium",
-                selectedProduct && (selectedProduct.bottomStock === undefined || selectedProduct.bottomStock === null || selectedProduct.bottomStock === 0)
-                  ? "text-amber-700"
-                  : "text-neutral-500"
-              )}>
-                {selectedProduct
-                  ? (selectedProduct.bottomStock !== undefined && selectedProduct.bottomStock !== null && selectedProduct.bottomStock > 0
-                      ? `Master saat ini: ${selectedProduct.bottomStock} ${selectedProduct.unit || unit || 'pcs'}`
-                      : 'Belum diatur (disarankan diisi)')
-                  : 'Otomatis tersimpan ke Master Data'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min="0"
-                value={bottomStock}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setBottomStock(val === '' ? '' : Math.max(0, Number(val)));
-                  setShowBottomStockInput(true);
-                }}
-                onKeyDown={handleQuantityKeyDown}
-                className={cn(
-                  "w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 outline-none transition-all text-sm font-semibold tabular-nums",
+          {isBottomStockInlineEnabled && (
+            <div className={cn(
+              "px-3.5 py-3 border rounded-xl space-y-1.5 transition-colors",
+              selectedProduct && (selectedProduct.bottomStock === undefined || selectedProduct.bottomStock === null || selectedProduct.bottomStock === 0)
+                ? "bg-amber-50/70 border-amber-200"
+                : "bg-neutral-50/80 border-neutral-200"
+            )}>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-neutral-800">
+                  Stok Minimum (Bottom Stock)
+                </label>
+                <span className={cn(
+                  "text-[11px] font-medium",
                   selectedProduct && (selectedProduct.bottomStock === undefined || selectedProduct.bottomStock === null || selectedProduct.bottomStock === 0)
-                    ? "border-amber-300 focus:ring-amber-500 text-amber-950 placeholder:text-amber-400 placeholder:font-normal"
-                    : "border-neutral-300 focus:ring-theme-500 text-neutral-900 placeholder:text-neutral-400 placeholder:font-normal"
-                )}
-                placeholder="Isi batas minimum stok (opsional)..."
-              />
-              {bottomStock !== '' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBottomStock('');
+                    ? "text-amber-700"
+                    : "text-neutral-500"
+                )}>
+                  {selectedProduct
+                    ? (selectedProduct.bottomStock !== undefined && selectedProduct.bottomStock !== null && selectedProduct.bottomStock > 0
+                        ? `Master saat ini: ${selectedProduct.bottomStock} ${selectedProduct.unit || unit || 'pcs'}`
+                        : 'Belum diatur (disarankan diisi)')
+                    : 'Otomatis tersimpan ke Master Data'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  value={bottomStock}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setBottomStock(val === '' ? '' : Math.max(0, Number(val)));
                     setShowBottomStockInput(true);
                   }}
-                  className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0"
-                  title="Kosongkan Bottom Stock"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+                  onKeyDown={handleQuantityKeyDown}
+                  className={cn(
+                    "w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 outline-none transition-all text-sm font-semibold tabular-nums",
+                    selectedProduct && (selectedProduct.bottomStock === undefined || selectedProduct.bottomStock === null || selectedProduct.bottomStock === 0)
+                      ? "border-amber-300 focus:ring-amber-500 text-amber-950 placeholder:text-amber-400 placeholder:font-normal"
+                      : "border-neutral-300 focus:ring-theme-500 text-neutral-900 placeholder:text-neutral-400 placeholder:font-normal"
+                  )}
+                  placeholder="Isi batas minimum stok (opsional)..."
+                />
+                {bottomStock !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBottomStock('');
+                      setShowBottomStockInput(true);
+                    }}
+                    className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors shrink-0"
+                    title="Kosongkan Bottom Stock"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* SECTION 3: KETERANGAN & PRIORITAS */}
@@ -946,15 +954,17 @@ export const DailyReportForm: React.FC<DailyReportFormProps> = ({
               </button>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onAddToList}
-                  className="inline-flex items-center justify-center gap-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 px-4 py-2.5 rounded-xl font-semibold transition-colors text-xs active:scale-[0.98] whitespace-nowrap"
-                  title="Tambahkan ke antrean list (Enter di kolom Qty)"
-                >
-                  <Plus className="w-4 h-4 text-theme-600" />
-                  <span>Tambah ke Antrean</span>
-                </button>
+                {isQueueBatchEnabled && (
+                  <button
+                    type="button"
+                    onClick={onAddToList}
+                    className="inline-flex items-center justify-center gap-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 px-4 py-2.5 rounded-xl font-semibold transition-colors text-xs active:scale-[0.98] whitespace-nowrap"
+                    title="Tambahkan ke antrean list (Enter di kolom Qty)"
+                  >
+                    <Plus className="w-4 h-4 text-theme-600" />
+                    <span>Tambah ke Antrean</span>
+                  </button>
+                )}
                 <button
                   type="submit"
                   className="inline-flex items-center justify-center gap-1.5 bg-theme-600 hover:bg-theme-700 text-white px-5 py-2.5 rounded-xl font-bold transition-all text-xs shadow-sm active:scale-[0.98] whitespace-nowrap"
@@ -970,7 +980,7 @@ export const DailyReportForm: React.FC<DailyReportFormProps> = ({
       </form>
 
       {/* Pending Items List (Batch Queue) */}
-      {pendingItems.length > 0 && !editingReportId && (
+      {isQueueBatchEnabled && pendingItems.length > 0 && !editingReportId && (
         <div className="mt-5 pt-4 border-t border-neutral-200">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">

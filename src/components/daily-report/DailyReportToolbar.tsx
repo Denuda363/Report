@@ -8,6 +8,7 @@ import { Supplier, Product } from '../../types';
 import { cn } from '../../lib/utils';
 import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHistory, clearSearchHistory } from '../../lib/searchHistory';
 import { PreviousSearchSection } from '../PreviousSearchSection';
+import { useAllFeatureFlags } from '../../lib/devMode';
 
 interface DailyReportToolbarProps {
   filterDate: string;
@@ -125,6 +126,7 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
   const [lastSupplierQuery, setLastSupplierQuery] = useState(() => getLastSearchQuery('toolbar_supplier'));
   const [isTypingNewSupplier, setIsTypingNewSupplier] = useState(false);
   const [highlightedSupplierIndex, setHighlightedSupplierIndex] = useState(0);
+  const featureFlags = useAllFeatureFlags();
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -290,47 +292,49 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {/* Date Presets + Quick Mobile Check All */}
         <div className="order-3 sm:order-1 w-full sm:w-auto flex items-center justify-between gap-1.5">
-          <div className="flex items-center bg-theme-100/70 p-0.5 sm:p-1 rounded-xl border border-theme-200 text-[11px] sm:text-xs">
-            <button
-              type="button"
-              onClick={() => onSelectPreset('all')}
-              className={cn(
-                "px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all whitespace-nowrap",
-                activePreset === 'all'
-                  ? "bg-white text-theme-900 shadow-2xs font-bold"
-                  : "text-theme-600-text hover:text-theme-900"
-              )}
-            >
-              Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectPreset('today')}
-              className={cn(
-                "px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all whitespace-nowrap",
-                activePreset === 'today'
-                  ? "bg-white text-theme-900 shadow-2xs font-bold"
-                  : "text-theme-600-text hover:text-theme-900"
-              )}
-            >
-              Hari Ini
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectPreset('yesterday')}
-              className={cn(
-                "px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all whitespace-nowrap",
-                activePreset === 'yesterday'
-                  ? "bg-white text-theme-900 shadow-2xs font-bold"
-                  : "text-theme-600-text hover:text-theme-900"
-              )}
-            >
-              Kemarin
-            </button>
-          </div>
+          {featureFlags.report_date_presets !== false && (
+            <div className="flex items-center bg-theme-100/70 p-0.5 sm:p-1 rounded-xl border border-theme-200 text-[11px] sm:text-xs">
+              <button
+                type="button"
+                onClick={() => onSelectPreset('all')}
+                className={cn(
+                  "px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all whitespace-nowrap",
+                  activePreset === 'all'
+                    ? "bg-white text-theme-900 shadow-2xs font-bold"
+                    : "text-theme-600-text hover:text-theme-900"
+                )}
+              >
+                Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectPreset('today')}
+                className={cn(
+                  "px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all whitespace-nowrap",
+                  activePreset === 'today'
+                    ? "bg-white text-theme-900 shadow-2xs font-bold"
+                    : "text-theme-600-text hover:text-theme-900"
+                )}
+              >
+                Hari Ini
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectPreset('yesterday')}
+                className={cn(
+                  "px-2 sm:px-2.5 py-1 rounded-lg font-semibold transition-all whitespace-nowrap",
+                  activePreset === 'yesterday'
+                    ? "bg-white text-theme-900 shadow-2xs font-bold"
+                    : "text-theme-600-text hover:text-theme-900"
+                )}
+              >
+                Kemarin
+              </button>
+            </div>
+          )}
 
           <div className="flex sm:hidden items-center gap-1 shrink-0">
-            {onToggleCheckAllFiltered && (
+            {featureFlags.report_bulk_selection !== false && onToggleCheckAllFiltered && (
               <button
                 type="button"
                 onClick={onToggleCheckAllFiltered}
@@ -378,68 +382,69 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
         </div>
 
         {/* Supplier Dropdown (hidden on mobile unless Filters expanded) */}
-        <div
-          className={cn(
-            "order-5 sm:order-3 relative w-full sm:flex-1 sm:min-w-[150px] sm:max-w-[210px]",
-            mobilePanel === 'filters' ? "block" : "hidden sm:block"
-          )}
-          ref={dropdownRef}
-        >
-          <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 focus-within:border-theme-500 focus-within:ring-1 focus-within:ring-theme-500 transition-all text-xs w-full">
-            <Building2 className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-            <input
-              ref={supplierInputRef}
-              type="text"
-              value={supplierFilterQuery}
-              onChange={(e) => {
-                setSupplierFilterQuery(e.target.value);
-                setFilterSupplier('');
-                setIsTypingNewSupplier(true);
-                setHighlightedSupplierIndex(0);
-                setIsSupplierDropdownOpen(true);
-              }}
-              onClick={() => {
-                setIsSupplierDropdownOpen(true);
-                setIsTypingNewSupplier(false);
-                setHighlightedSupplierIndex(0);
-                supplierInputRef.current?.select();
-              }}
-              onFocus={() => {
-                setIsSupplierDropdownOpen(true);
-                setIsTypingNewSupplier(false);
-                setHighlightedSupplierIndex(0);
-                supplierInputRef.current?.select();
-              }}
-              onKeyDown={handleSupplierKeyDown}
-              placeholder="Semua Supplier"
-              className="outline-none bg-transparent text-neutral-700 text-xs w-full placeholder:text-neutral-400"
-            />
-            {supplierFilterQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSupplierFilterQuery('');
+        {featureFlags.report_supplier_bottom_filter !== false && (
+          <div
+            className={cn(
+              "order-5 sm:order-3 relative w-full sm:flex-1 sm:min-w-[150px] sm:max-w-[210px]",
+              mobilePanel === 'filters' ? "block" : "hidden sm:block"
+            )}
+            ref={dropdownRef}
+          >
+            <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 focus-within:border-theme-500 focus-within:ring-1 focus-within:ring-theme-500 transition-all text-xs w-full">
+              <Building2 className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+              <input
+                ref={supplierInputRef}
+                type="text"
+                value={supplierFilterQuery}
+                onChange={(e) => {
+                  setSupplierFilterQuery(e.target.value);
                   setFilterSupplier('');
+                  setIsTypingNewSupplier(true);
+                  setHighlightedSupplierIndex(0);
+                  setIsSupplierDropdownOpen(true);
+                }}
+                onClick={() => {
+                  setIsSupplierDropdownOpen(true);
+                  setIsTypingNewSupplier(false);
+                  setHighlightedSupplierIndex(0);
+                  supplierInputRef.current?.select();
+                }}
+                onFocus={() => {
+                  setIsSupplierDropdownOpen(true);
+                  setIsTypingNewSupplier(false);
+                  setHighlightedSupplierIndex(0);
+                  supplierInputRef.current?.select();
+                }}
+                onKeyDown={handleSupplierKeyDown}
+                placeholder="Semua Supplier"
+                className="outline-none bg-transparent text-neutral-700 text-xs w-full placeholder:text-neutral-400"
+              />
+              {supplierFilterQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupplierFilterQuery('');
+                    setFilterSupplier('');
+                    setIsTypingNewSupplier(false);
+                  }}
+                  className="text-neutral-400 hover:text-rose-500"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              <ChevronDown
+                className="w-3.5 h-3.5 text-neutral-400 cursor-pointer shrink-0"
+                onClick={() => {
+                  setIsSupplierDropdownOpen(!isSupplierDropdownOpen);
                   setIsTypingNewSupplier(false);
                 }}
-                className="text-neutral-400 hover:text-rose-500"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-            <ChevronDown
-              className="w-3.5 h-3.5 text-neutral-400 cursor-pointer shrink-0"
-              onClick={() => {
-                setIsSupplierDropdownOpen(!isSupplierDropdownOpen);
-                setIsTypingNewSupplier(false);
-              }}
-            />
-          </div>
+              />
+            </div>
 
-          {isSupplierDropdownOpen && (
-            <div className="absolute z-50 left-0 mt-1 w-full sm:w-64 max-w-[calc(100vw-2rem)] bg-white border border-theme-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
-              {/* Previous search suppliers when clicking bar without active typing */}
-              {(!isTypingNewSupplier || !supplierFilterQuery.trim()) && lastSupplierQuery && previousSuppliers.length > 0 && (
+            {isSupplierDropdownOpen && (
+              <div className="absolute z-50 left-0 mt-1 w-full sm:w-64 max-w-[calc(100vw-2rem)] bg-white border border-theme-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
+                {/* Previous search suppliers when clicking bar without active typing */}
+                {featureFlags.report_search_history !== false && (!isTypingNewSupplier || !supplierFilterQuery.trim()) && lastSupplierQuery && previousSuppliers.length > 0 && (
                 <div className="border-b border-theme-200 bg-theme-50/60 pb-1">
                   <div className="px-2.5 py-1.5 text-[10px] font-bold text-theme-800 uppercase flex items-center justify-between">
                     <span>Hasil Pencarian Sebelumnya ("{lastSupplierQuery}")</span>
@@ -509,6 +514,7 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Product Search with Dropdown (always first on mobile) */}
         <div className="order-1 sm:order-4 relative flex-1 min-w-0 sm:min-w-[150px]" ref={productDropdownRef}>
@@ -561,7 +567,7 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
           {isProductDropdownOpen && (
             <div className="absolute z-50 left-0 mt-1 w-full sm:w-72 max-w-[calc(100vw-2rem)] bg-white border border-theme-200 rounded-xl shadow-xl max-h-72 overflow-y-auto p-1">
               {/* Previous search results when clicking search bar without active new typing */}
-              {(!isTypingNewProduct || !productFilterQuery.trim()) && lastProductQuery && (
+              {featureFlags.report_search_history !== false && (!isTypingNewProduct || !productFilterQuery.trim()) && lastProductQuery && (
                 <PreviousSearchSection
                   lastQuery={lastProductQuery}
                   results={previousProducts}
@@ -669,94 +675,96 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
         "flex-wrap items-center justify-between gap-2 pt-2 border-t border-theme-100",
         mobilePanel !== 'none' ? "flex" : "hidden sm:flex"
       )}>
-        <div className={cn(
-          "flex-wrap items-center gap-2 text-xs w-full sm:w-auto",
-          mobilePanel === 'filters' ? "flex" : "hidden sm:flex"
-        )}>
-          {/* Bottom Stock Filter */}
-          <div className="relative">
-            <select
-              value={bottomStockFilter}
-              onChange={(e) => setBottomStockFilter(e.target.value as any)}
-              className="pl-2.5 pr-7 py-1.5 border border-neutral-200 rounded-xl bg-white focus:border-theme-500 focus:ring-1 focus:ring-theme-500 outline-none text-xs appearance-none text-neutral-700 font-medium"
-            >
-              <option value="all">Semua Status Stok</option>
-              <option value="has">Punya Bottom Stock</option>
-              <option value="none">Belum Ada Bottom Stock</option>
-              <option value="warning">Warning Stok Saja</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+        {featureFlags.report_supplier_bottom_filter !== false && (
+          <div className={cn(
+            "flex-wrap items-center gap-2 text-xs w-full sm:w-auto",
+            mobilePanel === 'filters' ? "flex" : "hidden sm:flex"
+          )}>
+            {/* Bottom Stock Filter */}
+            <div className="relative">
+              <select
+                value={bottomStockFilter}
+                onChange={(e) => setBottomStockFilter(e.target.value as any)}
+                className="pl-2.5 pr-7 py-1.5 border border-neutral-200 rounded-xl bg-white focus:border-theme-500 focus:ring-1 focus:ring-theme-500 outline-none text-xs appearance-none text-neutral-700 font-medium"
+              >
+                <option value="all">Semua Status Stok</option>
+                <option value="has">Punya Bottom Stock</option>
+                <option value="none">Belum Ada Bottom Stock</option>
+                <option value="warning">Warning Stok Saja</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-          {/* Ordered Filter */}
-          <div className="relative">
-            <select
-              value={orderedFilter}
-              onChange={(e) => setOrderedFilter(e.target.value as any)}
-              className={cn(
-                "pl-2.5 pr-7 py-1.5 border rounded-xl outline-none text-xs appearance-none font-medium transition-colors",
-                orderedFilter !== 'all'
-                  ? "border-blue-400 bg-blue-50/60 text-blue-800 font-bold"
-                  : "border-neutral-200 bg-white text-neutral-700 focus:border-theme-500 focus:ring-1 focus:ring-theme-500"
-              )}
-            >
-              <option value="all">Semua Status Order</option>
-              <option value="ordered">Sudah Order</option>
-              <option value="not_ordered">Belum Order</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+            {/* Ordered Filter */}
+            <div className="relative">
+              <select
+                value={orderedFilter}
+                onChange={(e) => setOrderedFilter(e.target.value as any)}
+                className={cn(
+                  "pl-2.5 pr-7 py-1.5 border rounded-xl outline-none text-xs appearance-none font-medium transition-colors",
+                  orderedFilter !== 'all'
+                    ? "border-blue-400 bg-blue-50/60 text-blue-800 font-bold"
+                    : "border-neutral-200 bg-white text-neutral-700 focus:border-theme-500 focus:ring-1 focus:ring-theme-500"
+                )}
+              >
+                <option value="all">Semua Status Order</option>
+                <option value="ordered">Sudah Order</option>
+                <option value="not_ordered">Belum Order</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-          {/* Arrived Filter */}
-          <div className="relative">
-            <select
-              value={arrivedFilter}
-              onChange={(e) => setArrivedFilter(e.target.value as any)}
-              className={cn(
-                "pl-2.5 pr-7 py-1.5 border rounded-xl outline-none text-xs appearance-none font-medium transition-colors",
-                arrivedFilter !== 'all'
-                  ? "border-theme-400 bg-theme-50/60 text-theme-800 font-bold"
-                  : "border-neutral-200 bg-white text-neutral-700 focus:border-theme-500 focus:ring-1 focus:ring-theme-500"
-              )}
-            >
-              <option value="all">Semua Status Datang</option>
-              <option value="arrived">Sudah Datang</option>
-              <option value="not_arrived">Belum Datang</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+            {/* Arrived Filter */}
+            <div className="relative">
+              <select
+                value={arrivedFilter}
+                onChange={(e) => setArrivedFilter(e.target.value as any)}
+                className={cn(
+                  "pl-2.5 pr-7 py-1.5 border rounded-xl outline-none text-xs appearance-none font-medium transition-colors",
+                  arrivedFilter !== 'all'
+                    ? "border-theme-400 bg-theme-50/60 text-theme-800 font-bold"
+                    : "border-neutral-200 bg-white text-neutral-700 focus:border-theme-500 focus:ring-1 focus:ring-theme-500"
+                )}
+              >
+                <option value="all">Semua Status Datang</option>
+                <option value="arrived">Sudah Datang</option>
+                <option value="not_arrived">Belum Datang</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-          {/* Checked / Crosscheck Filter */}
-          <div className="relative">
-            <select
-              value={checkedFilter}
-              onChange={(e) => setCheckedFilter(e.target.value as any)}
-              className={cn(
-                "pl-2.5 pr-7 py-1.5 border rounded-xl outline-none text-xs appearance-none font-medium transition-colors",
-                checkedFilter !== 'all'
-                  ? "border-emerald-400 bg-emerald-50/50 text-emerald-800 font-bold"
-                  : "border-neutral-200 bg-white text-neutral-700 focus:border-theme-500 focus:ring-1 focus:ring-theme-500"
-              )}
-            >
-              <option value="all">Semua Status Ceklis</option>
-              <option value="checked">✓ Sudah Dicek</option>
-              <option value="unchecked">⏳ Belum Dicek</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+            {/* Checked / Crosscheck Filter */}
+            <div className="relative">
+              <select
+                value={checkedFilter}
+                onChange={(e) => setCheckedFilter(e.target.value as any)}
+                className={cn(
+                  "pl-2.5 pr-7 py-1.5 border rounded-xl outline-none text-xs appearance-none font-medium transition-colors",
+                  checkedFilter !== 'all'
+                    ? "border-emerald-400 bg-emerald-50/50 text-emerald-800 font-bold"
+                    : "border-neutral-200 bg-white text-neutral-700 focus:border-theme-500 focus:ring-1 focus:ring-theme-500"
+                )}
+              >
+                <option value="all">Semua Status Ceklis</option>
+                <option value="checked">✓ Sudah Dicek</option>
+                <option value="unchecked">⏳ Belum Dicek</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-          {/* Reset Filters */}
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="text-xs flex items-center gap-1 text-rose-600 hover:text-rose-700 font-bold px-2 py-1 bg-rose-50 rounded-lg hover:bg-rose-100 transition-colors"
-            >
-              <X className="w-3 h-3" />
-              <span>Reset Filter</span>
-            </button>
-          )}
-        </div>
+            {/* Reset Filters */}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="text-xs flex items-center gap-1 text-rose-600 hover:text-rose-700 font-bold px-2 py-1 bg-rose-50 rounded-lg hover:bg-rose-100 transition-colors"
+              >
+                <X className="w-3 h-3" />
+                <span>Reset Filter</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Action Buttons Group */}
         <div className={cn(
@@ -764,7 +772,7 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
           mobilePanel === 'actions' ? "flex" : "hidden sm:flex"
         )}>
           {/* Ceklis Semua / Batal Ceklis Semua */}
-          {onToggleCheckAllFiltered && (
+          {featureFlags.report_bulk_selection !== false && onToggleCheckAllFiltered && (
             <button
               type="button"
               onClick={onToggleCheckAllFiltered}
@@ -807,7 +815,7 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
             <span>{showDuplicatesOnly ? 'Tutup Ganda' : 'Cek Ganda'}</span>
           </button>
 
-          {showDuplicatesOnly && (
+          {featureFlags.report_bulk_selection !== false && showDuplicatesOnly && (
             <button
               type="button"
               onClick={onDeleteAllDuplicates}
@@ -819,90 +827,104 @@ export const DailyReportToolbar: React.FC<DailyReportToolbarProps> = ({
           )}
 
           {/* Copy Kemarin */}
-          <button
-            type="button"
-            onClick={onCopyKemarin}
-            className="flex items-center gap-1.5 bg-white text-blue-600 border border-blue-200 hover:bg-blue-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
-            title="Salin catatan kemarin yang belum ada di hari ini"
-          >
-            <Copy className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Salin Kemarin</span>
-            <span className="sm:hidden">Salin</span>
-          </button>
+          {featureFlags.report_copy_yesterday !== false && (
+            <button
+              type="button"
+              onClick={onCopyKemarin}
+              className="flex items-center gap-1.5 bg-white text-blue-600 border border-blue-200 hover:bg-blue-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
+              title="Salin catatan kemarin yang belum ada di hari ini"
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Salin Kemarin</span>
+              <span className="sm:hidden">Salin</span>
+            </button>
+          )}
 
           {/* Bulk Delete */}
-          <button
-            type="button"
-            onClick={onBulkDelete}
-            className="flex items-center gap-1.5 bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
-            title="Hapus massal data rentang tanggal"
-          >
-            <Trash2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Hapus Massal</span>
-          </button>
+          {featureFlags.report_bulk_selection !== false && (
+            <button
+              type="button"
+              onClick={onBulkDelete}
+              className="flex items-center gap-1.5 bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
+              title="Hapus massal data rentang tanggal"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Hapus Massal</span>
+            </button>
+          )}
 
           {/* Export Excel */}
-          <button
-            type="button"
-            onClick={onExportExcel}
-            disabled={totalResults === 0}
-            className="flex items-center gap-1 bg-neutral-900 text-white hover:bg-neutral-800 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95 shadow-xs"
-            title="Download Excel"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Excel</span>
-          </button>
+          {featureFlags.report_export_excel !== false && (
+            <button
+              type="button"
+              onClick={onExportExcel}
+              disabled={totalResults === 0}
+              className="flex items-center gap-1 bg-neutral-900 text-white hover:bg-neutral-800 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95 shadow-xs"
+              title="Download Excel"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Excel</span>
+            </button>
+          )}
 
           {/* Export PDF */}
-          <button
-            type="button"
-            onClick={onExportPdf}
-            disabled={totalResults === 0}
-            className="flex items-center gap-1 bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
-            title="Download PDF"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>PDF</span>
-          </button>
+          {featureFlags.report_export_pdf !== false && (
+            <button
+              type="button"
+              onClick={onExportPdf}
+              disabled={totalResults === 0}
+              className="flex items-center gap-1 bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
+              title="Download PDF"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>PDF</span>
+            </button>
+          )}
 
           {/* Export TXT */}
-          <button
-            type="button"
-            onClick={onExportTxt}
-            disabled={totalResults === 0}
-            className="flex items-center gap-1 bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
-            title="Download TXT"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>TXT</span>
-          </button>
+          {featureFlags.report_export_txt !== false && (
+            <button
+              type="button"
+              onClick={onExportTxt}
+              disabled={totalResults === 0}
+              className="flex items-center gap-1 bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
+              title="Download TXT"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>TXT</span>
+            </button>
+          )}
 
           {/* Template Import */}
-          <button
-            type="button"
-            onClick={onDownloadTemplate}
-            className="flex items-center gap-1 bg-white text-emerald-600 border border-emerald-200 hover:bg-emerald-50 px-2 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
-            title="Download Template Format Excel"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Template</span>
-          </button>
+          {featureFlags.report_import_excel !== false && (
+            <button
+              type="button"
+              onClick={onDownloadTemplate}
+              className="flex items-center gap-1 bg-white text-emerald-600 border border-emerald-200 hover:bg-emerald-50 px-2 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95"
+              title="Download Template Format Excel"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Template</span>
+            </button>
+          )}
 
           {/* Import Excel */}
-          <button
-            type="button"
-            onClick={onImportClick}
-            disabled={isImporting}
-            className="flex items-center gap-1 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95 shadow-xs"
-            title="Import Excel"
-          >
-            {isImporting ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-            ) : (
-              <Upload className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span>{isImporting ? 'Importing...' : 'Import'}</span>
-          </button>
+          {featureFlags.report_import_excel !== false && (
+            <button
+              type="button"
+              onClick={onImportClick}
+              disabled={isImporting}
+              className="flex items-center gap-1 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-semibold text-xs transition-all active:scale-95 shadow-xs"
+              title="Import Excel"
+            >
+              {isImporting ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Upload className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isImporting ? 'Importing...' : 'Import'}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

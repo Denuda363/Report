@@ -20,6 +20,7 @@ import {
 } from '../lib/pdf';
 import { renderStepIllustrationSvgHtml } from '../lib/guideIllustrations';
 import { GuideStepDiagram } from './GuideStepDiagram';
+import { useFeatureFlag } from '../lib/devMode';
 
 export interface UserGuideProps {
   onNavigateTab?: (tab: 'dashboard' | 'master' | 'report' | 'arrived' | 'stockout' | 'kosong' | 'lowstock' | 'settings') => void;
@@ -48,6 +49,9 @@ interface GuideSection {
 
 export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded = false, initialFullscreen = false }) => {
   const { settings } = useAppContext();
+  const allowPrintBook = useFeatureFlag('guide_print_book');
+  const allowExportPdf = useFeatureFlag('guide_export_pdf');
+  const allowInteractiveDemo = useFeatureFlag('guide_interactive_demo');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSection, setExpandedSection] = useState<string | null>('app-introduction');
@@ -1908,35 +1912,41 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowPrintBookModal(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs transition-all border border-white/15 active:scale-95"
-                title="Pratinjau & Cetak Buku Panduan Ukuran A4"
-              >
-                <Printer className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline">Cetak / Buku A4</span>
-                <span className="sm:hidden">A4</span>
-              </button>
+              {allowPrintBook && (
+                <button
+                  type="button"
+                  onClick={() => setShowPrintBookModal(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs transition-all border border-white/15 active:scale-95"
+                  title="Pratinjau & Cetak Buku Panduan Ukuran A4"
+                >
+                  <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Cetak / Buku A4</span>
+                  <span className="sm:hidden">A4</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={handleDownloadBookPdf}
-                disabled={isExportingPdf}
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs transition-all border border-white/15 active:scale-95 disabled:opacity-60"
-                title="Unduh File PDF Buku Panduan A4"
-              >
-                <FileDown className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{isExportingPdf ? 'Memproses...' : 'PDF A4'}</span>
-              </button>
+              {allowExportPdf && (
+                <button
+                  type="button"
+                  onClick={handleDownloadBookPdf}
+                  disabled={isExportingPdf}
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs transition-all border border-white/15 active:scale-95 disabled:opacity-60"
+                  title="Unduh File PDF Buku Panduan A4"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isExportingPdf ? 'Memproses...' : 'PDF A4'}</span>
+                </button>
+              )}
 
-              <button
-                onClick={scrollToDemo}
-                className="hidden xs:flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold rounded-xl text-xs transition-all shadow-sm active:scale-95"
-              >
-                <Play className="w-3 h-3 fill-current" />
-                <span>Simulasi Demo</span>
-              </button>
+              {allowInteractiveDemo && (
+                <button
+                  onClick={scrollToDemo}
+                  className="hidden xs:flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold rounded-xl text-xs transition-all shadow-sm active:scale-95"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Simulasi Demo</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setIsFullscreen(false)}
@@ -2050,34 +2060,40 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setShowPrintBookModal(true)}
-                  className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white text-neutral-900 hover:bg-emerald-50 active:scale-95 font-bold rounded-xl text-xs transition-all shadow-md whitespace-nowrap"
-                  title="Pratinjau & Cetak Buku Panduan Ukuran Kertas A4"
-                >
-                  <Printer className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Cetak / Bukukan A4</span>
-                </button>
+                {allowPrintBook && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPrintBookModal(true)}
+                    className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white text-neutral-900 hover:bg-emerald-50 active:scale-95 font-bold rounded-xl text-xs transition-all shadow-md whitespace-nowrap"
+                    title="Pratinjau & Cetak Buku Panduan Ukuran Kertas A4"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Cetak / Bukukan A4</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={handleDownloadBookPdf}
-                  disabled={isExportingPdf}
-                  className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white/10 hover:bg-white/20 active:scale-95 text-white rounded-xl transition-all border border-white/15 text-xs font-bold whitespace-nowrap disabled:opacity-60"
-                  title="Download Buku Panduan Format PDF A4"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>{isExportingPdf ? 'Membuat PDF...' : 'PDF Buku A4'}</span>
-                </button>
+                {allowExportPdf && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadBookPdf}
+                    disabled={isExportingPdf}
+                    className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white/10 hover:bg-white/20 active:scale-95 text-white rounded-xl transition-all border border-white/15 text-xs font-bold whitespace-nowrap disabled:opacity-60"
+                    title="Download Buku Panduan Format PDF A4"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>{isExportingPdf ? 'Membuat PDF...' : 'PDF Buku A4'}</span>
+                  </button>
+                )}
 
-                <button
-                  onClick={() => handleStartDemo('queue')}
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-neutral-950 font-bold rounded-xl text-xs transition-all shadow-md whitespace-nowrap"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Lihat Demo</span>
-                </button>
+                {allowInteractiveDemo && (
+                  <button
+                    onClick={() => handleStartDemo('queue')}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-neutral-950 font-bold rounded-xl text-xs transition-all shadow-md whitespace-nowrap"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Lihat Demo</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => setIsFullscreen(!isFullscreen)}
@@ -2136,6 +2152,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
           </div>
 
           {/* Interactive Live Animated Simulation Widget */}
+          {allowInteractiveDemo && (
           <div id="user-guide-demo-section" className="bg-gradient-to-br from-neutral-900 via-neutral-900 to-neutral-950 rounded-3xl p-4 sm:p-7 text-white shadow-xl border border-neutral-800 relative overflow-hidden scroll-mt-20">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-white/10">
               <div className="flex items-center gap-3">
@@ -2445,6 +2462,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
               </div>
             </div>
           </div>
+          )}
 
           {/* Guide Sections Accordion List */}
           <div className="space-y-4">
@@ -2521,7 +2539,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                       </div>
 
                       <div className="flex items-center gap-3">
-                        {section.demoType && (
+                        {allowInteractiveDemo && section.demoType && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -2732,23 +2750,27 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
               <span>Tutup Mode Fullscreen</span>
             </button>
 
-            <button
-              onClick={() => setShowPrintBookModal(true)}
-              className="py-2.5 px-3 bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50 active:scale-[0.98] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 mr-2"
-              title="Cetak Buku Panduan A4"
-            >
-              <Printer className="w-3.5 h-3.5 text-emerald-600" />
-              <span>A4</span>
-            </button>
+            {allowPrintBook && (
+              <button
+                onClick={() => setShowPrintBookModal(true)}
+                className="py-2.5 px-3 bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50 active:scale-[0.98] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 mr-2"
+                title="Cetak Buku Panduan A4"
+              >
+                <Printer className="w-3.5 h-3.5 text-emerald-600" />
+                <span>A4</span>
+              </button>
+            )}
 
-            <button
-              onClick={scrollToDemo}
-              className="py-2.5 px-3.5 bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 active:scale-[0.98] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0"
-              title="Lihat Simulasi Demo"
-            >
-              <Play className="w-3.5 h-3.5 fill-current text-emerald-600" />
-              <span>Demo</span>
-            </button>
+            {allowInteractiveDemo && (
+              <button
+                onClick={scrollToDemo}
+                className="py-2.5 px-3.5 bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 active:scale-[0.98] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0"
+                title="Lihat Simulasi Demo"
+              >
+                <Play className="w-3.5 h-3.5 fill-current text-emerald-600" />
+                <span>Demo</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -2767,7 +2789,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
       </div>
 
       {/* A4 BOOK PRINT PREVIEW MODAL */}
-      {showPrintBookModal &&
+      {allowPrintBook && showPrintBookModal &&
         createPortal(
           <div className="fixed inset-0 z-[260] bg-neutral-950/85 backdrop-blur-md flex flex-col overflow-hidden no-print">
             {/* Modal Top Toolbar */}
@@ -2841,15 +2863,17 @@ export const UserGuide: React.FC<UserGuideProps> = ({ onNavigateTab, isEmbedded 
                   <span>Lembar Catatan</span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={handleDownloadBookPdf}
-                  disabled={isExportingPdf}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold rounded-xl text-xs transition-all shadow-sm active:scale-95 disabled:opacity-60"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span>{isExportingPdf ? 'Membuat PDF...' : 'Download PDF A4'}</span>
-                </button>
+                {allowExportPdf && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadBookPdf}
+                    disabled={isExportingPdf}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold rounded-xl text-xs transition-all shadow-sm active:scale-95 disabled:opacity-60"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>{isExportingPdf ? 'Membuat PDF...' : 'Download PDF A4'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

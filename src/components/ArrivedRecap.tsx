@@ -16,9 +16,16 @@ import { Product, ReportEntry } from '../types';
 import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHistory, clearSearchHistory } from '../lib/searchHistory';
 import { PreviousSearchSection } from './PreviousSearchSection';
 import { FloatingFormModal } from './common/FloatingFormModal';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const ArrivedRecap = () => {
   const { reports, products, suppliers, addReport, addReportsBatch, updateReport, deleteReport, updateProduct, updateProductsBatch, addSupplier, addProduct } = useAppContext();
+  const allowChecklistToggle = useFeatureFlag('arrived_checklist_toggle');
+  const allowQuickAddModal = useFeatureFlag('arrived_quick_add_modal');
+  const allowSearchHistory = useFeatureFlag('arrived_search_history');
+  const allowExportTxt = useFeatureFlag('arrived_export_txt');
+  const allowExportExcel = useFeatureFlag('arrived_export_excel');
+  const allowImportExcel = useFeatureFlag('arrived_import_excel');
   
   // Default to last 7 days
   const [startDate, setStartDate] = useState(format(subDays(new Date(), 6), 'yyyy-MM-dd'));
@@ -284,7 +291,7 @@ export const ArrivedRecap = () => {
 
   // Keyboard navigation for form supplier search
   const handleSupplierKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const isShowingPrevious = (!isTypingNewSupplier || !supplierSearchQuery.trim()) && !!lastSupplierQuery && previousFormSuppliers.length > 0;
+    const isShowingPrevious = allowSearchHistory && (!isTypingNewSupplier || !supplierSearchQuery.trim()) && !!lastSupplierQuery && previousFormSuppliers.length > 0;
     const activeList = isShowingPrevious ? previousFormSuppliers : filteredSuppliersForForm;
 
     if (!isSupplierDropdownOpen) {
@@ -292,7 +299,7 @@ export const ArrivedRecap = () => {
         e.preventDefault();
         setIsSupplierDropdownOpen(true);
         setHighlightedSupplierIndex(0);
-        if (!lastSupplierQuery) {
+        if (!allowSearchHistory || !lastSupplierQuery) {
           setIsTypingNewSupplier(true);
         }
       } else if (e.key === 'Enter') {
@@ -366,7 +373,7 @@ export const ArrivedRecap = () => {
 
   // Keyboard navigation for form product search
   const handleProductKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const isShowingPrevious = (!isTypingNewProduct || !currentSearchQuery.trim()) && !!lastProductQuery && previousFormProducts.length > 0;
+    const isShowingPrevious = allowSearchHistory && (!isTypingNewProduct || !currentSearchQuery.trim()) && !!lastProductQuery && previousFormProducts.length > 0;
     const activeList = isShowingPrevious ? previousFormProducts : filteredProductsForForm;
 
     if (!isProductDropdownOpen) {
@@ -374,7 +381,7 @@ export const ArrivedRecap = () => {
         e.preventDefault();
         setIsProductDropdownOpen(true);
         setHighlightedProductIndex(0);
-        if (!lastProductQuery) {
+        if (!allowSearchHistory || !lastProductQuery) {
           setIsTypingNewProduct(true);
         }
       } else if (e.key === 'Enter' && (currentProductId || currentSearchQuery.trim())) {
@@ -528,7 +535,7 @@ export const ArrivedRecap = () => {
   };
 
   const handleListSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const isShowingPrevious = (!isTypingNewList || !searchQueryList.trim()) && !!lastListQuery && previousListProducts.length > 0;
+    const isShowingPrevious = allowSearchHistory && (!isTypingNewList || !searchQueryList.trim()) && !!lastListQuery && previousListProducts.length > 0;
     const activeList = isShowingPrevious ? previousListProducts : matchingListProducts;
 
     if (!isListSearchDropdownOpen) {
@@ -536,7 +543,7 @@ export const ArrivedRecap = () => {
         e.preventDefault();
         setIsListSearchDropdownOpen(true);
         setHighlightedListIndex(0);
-        if (!lastListQuery) {
+        if (!allowSearchHistory || !lastListQuery) {
           setIsTypingNewList(true);
         }
       } else if (e.key === 'Enter' && searchQueryList.trim()) {
@@ -585,7 +592,7 @@ export const ArrivedRecap = () => {
   };
 
   const handleFilterSupplierKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const isShowingPrevious = (!isTypingNewFilterSupplier || !supplierFilterQuery.trim()) && !!lastFilterSupplierQuery && previousFilterSuppliers.length > 0;
+    const isShowingPrevious = allowSearchHistory && (!isTypingNewFilterSupplier || !supplierFilterQuery.trim()) && !!lastFilterSupplierQuery && previousFilterSuppliers.length > 0;
     const activeList = isShowingPrevious ? previousFilterSuppliers : filteredSuppliersForFilter;
 
     if (!isFilterSupplierDropdownOpen) {
@@ -593,7 +600,7 @@ export const ArrivedRecap = () => {
         e.preventDefault();
         setIsFilterSupplierDropdownOpen(true);
         setHighlightedFilterSupplierIndex(0);
-        if (!lastFilterSupplierQuery) {
+        if (!allowSearchHistory || !lastFilterSupplierQuery) {
           setIsTypingNewFilterSupplier(true);
         }
       }
@@ -711,13 +718,15 @@ export const ArrivedRecap = () => {
               }
             }
 
-            if (product.isKosongPabrik) {
-              updatedProduct.isKosongPabrik = false;
-              updatedProduct.kosongPabrikDate = undefined;
-            }
-            
-            if (item.arrivedQty && item.arrivedQty > 0) {
-              updatedProduct.stock = (product.stock || 0) + item.arrivedQty;
+            if (allowChecklistToggle) {
+              if (product.isKosongPabrik) {
+                updatedProduct.isKosongPabrik = false;
+                updatedProduct.kosongPabrikDate = undefined;
+              }
+              
+              if (item.arrivedQty && item.arrivedQty > 0) {
+                updatedProduct.stock = (product.stock || 0) + item.arrivedQty;
+              }
             }
 
             if (item.bottomStock !== undefined && item.bottomStock !== product.bottomStock) {
@@ -734,7 +743,7 @@ export const ArrivedRecap = () => {
           ? (item.notes.startsWith('Datang') ? item.notes : `Datang (${item.notes})`) 
           : 'Barang Datang';
 
-        if (matchingReports.length > 0) {
+        if (allowChecklistToggle && matchingReports.length > 0) {
           // Update matching report for this date and product
           for (const existingReport of matchingReports) {
             reportsToUpdate.push({
@@ -756,7 +765,7 @@ export const ArrivedRecap = () => {
             });
           }
         } else {
-          // Belum ada report di tanggal ini, buat entri baru agar langsung muncul dan terceklis di Daily Report
+          // Belum ada report di tanggal ini (atau auto-sync dinonaktifkan), catat entri barang datang
           reportsToAdd.push({
             date: normalizedDate,
             productId: finalProductId,
@@ -764,7 +773,7 @@ export const ArrivedRecap = () => {
             notes: item.notes || 'Barang Datang',
             isOrdered: false,
             isArrived: true,
-            isArrivedOnly: false,
+            isArrivedOnly: !allowChecklistToggle,
             arrivedAt: Date.now(),
             arrivedSupplierId: arrivedSupplierId || undefined,
             isKosongPabrik: false,
@@ -1270,7 +1279,7 @@ export const ArrivedRecap = () => {
 
       {/* Floating Input Barang Datang Modal */}
       <FloatingFormModal
-        isOpen={!isFormCollapsed || isFormFullscreen}
+        isOpen={allowQuickAddModal && (!isFormCollapsed || isFormFullscreen)}
         onClose={handleCloseFormModal}
         title="Input Barang Datang"
         subtitle="Catat penerimaan barang fisik dan perbarui stok otomatis"
@@ -1409,7 +1418,7 @@ export const ArrivedRecap = () => {
 
                 {isSupplierDropdownOpen && (
                   <div className="absolute z-50 w-full mt-1.5 bg-white border border-neutral-200 rounded-xl shadow-xl max-h-64 overflow-y-auto py-1">
-                    {(!isTypingNewSupplier || !supplierSearchQuery.trim()) && lastSupplierQuery && (
+                    {allowSearchHistory && (!isTypingNewSupplier || !supplierSearchQuery.trim()) && lastSupplierQuery && (
                       <PreviousSearchSection
                         lastQuery={lastSupplierQuery}
                         results={previousFormSuppliers}
@@ -1433,7 +1442,7 @@ export const ArrivedRecap = () => {
                       />
                     )}
 
-                    {isTypingNewSupplier && (supplierSearchQuery.trim() || !lastSupplierQuery) ? (
+                    {(isTypingNewSupplier || !allowSearchHistory) && (supplierSearchQuery.trim() || !lastSupplierQuery || !allowSearchHistory) ? (
                       filteredSuppliersForForm.length > 0 ? (
                         filteredSuppliersForForm.map((s, idx) => (
                           <div
@@ -1457,7 +1466,7 @@ export const ArrivedRecap = () => {
                         </div>
                       )
                     ) : (
-                      !lastSupplierQuery && (
+                      (!lastSupplierQuery || !allowSearchHistory) && (
                         <div className="px-4 py-3 text-xs text-neutral-500 text-center">
                           Ketik nama supplier atau tekan panah bawah untuk memilih.
                         </div>
@@ -1538,7 +1547,7 @@ export const ArrivedRecap = () => {
 
               {isProductDropdownOpen && (
                 <div className="absolute z-50 w-full mt-1.5 bg-white border border-neutral-200 rounded-xl shadow-xl max-h-64 overflow-y-auto py-1">
-                  {(!isTypingNewProduct || !currentSearchQuery.trim()) && lastProductQuery && (
+                  {allowSearchHistory && (!isTypingNewProduct || !currentSearchQuery.trim()) && lastProductQuery && (
                     <PreviousSearchSection
                       lastQuery={lastProductQuery}
                       results={previousFormProducts}
@@ -1566,7 +1575,7 @@ export const ArrivedRecap = () => {
                     />
                   )}
 
-                  {isTypingNewProduct && (currentSearchQuery.trim() || !lastProductQuery) ? (
+                  {(isTypingNewProduct || !allowSearchHistory) && (currentSearchQuery.trim() || !lastProductQuery || !allowSearchHistory) ? (
                     filteredProductsForForm.length > 0 ? (
                       filteredProductsForForm.map((p, idx) => {
                         const s = suppliers.find(sup => sup.id === p.supplierId);
@@ -1866,22 +1875,24 @@ export const ArrivedRecap = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFormCollapsed(false);
-                  setTimeout(() => productInputRef.current?.focus(), 80);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold bg-theme-600 hover:bg-theme-700 text-white transition-all shadow-sm active:scale-95 whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Input Barang Datang</span>
-                {arrivedItems.length > 0 && (
-                  <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-extrabold">
-                    {arrivedItems.length}
-                  </span>
-                )}
-              </button>
+              {allowQuickAddModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsFormCollapsed(false);
+                    setTimeout(() => productInputRef.current?.focus(), 80);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold bg-theme-600 hover:bg-theme-700 text-white transition-all shadow-sm active:scale-95 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Input Barang Datang</span>
+                  {arrivedItems.length > 0 && (
+                    <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-extrabold">
+                      {arrivedItems.length}
+                    </span>
+                  )}
+                </button>
+              )}
 
               {/* View Mode Toggle (Card vs Table) */}
               <div className="hidden sm:flex items-center bg-white border border-theme-200 rounded-xl p-0.5 shadow-2xs">
@@ -2054,7 +2065,7 @@ export const ArrivedRecap = () => {
 
                 {isListSearchDropdownOpen && (
                   <div className="absolute left-0 z-50 mt-1 w-full sm:w-64 max-w-[calc(100vw-2rem)] bg-white border border-theme-200 rounded-xl shadow-xl max-h-60 overflow-y-auto p-1">
-                    {(!isTypingNewList || !searchQueryList.trim()) && lastListQuery && (
+                    {allowSearchHistory && (!isTypingNewList || !searchQueryList.trim()) && lastListQuery && (
                       <PreviousSearchSection
                         lastQuery={lastListQuery}
                         results={previousListProducts}
@@ -2077,7 +2088,7 @@ export const ArrivedRecap = () => {
                         keyExtractor={(p) => `prev-alp-${p.id}`}
                       />
                     )}
-                    {isTypingNewList && (searchQueryList.trim() || !lastListQuery) && (
+                    {(isTypingNewList || !allowSearchHistory) && (searchQueryList.trim() || !lastListQuery || !allowSearchHistory) && (
                       <div>
                         <div className="px-2.5 py-1 text-[10px] font-bold text-neutral-400 uppercase">
                           Hasil Pencarian ({matchingListProducts.length})
@@ -2188,7 +2199,7 @@ export const ArrivedRecap = () => {
 
                 {isFilterSupplierDropdownOpen && (
                   <div className="absolute left-0 z-50 mt-1 w-full sm:w-64 max-w-[calc(100vw-2rem)] bg-white border border-theme-200 rounded-xl shadow-xl max-h-72 overflow-y-auto py-1">
-                    {(!isTypingNewFilterSupplier || !supplierFilterQuery.trim()) && lastFilterSupplierQuery && (
+                    {allowSearchHistory && (!isTypingNewFilterSupplier || !supplierFilterQuery.trim()) && lastFilterSupplierQuery && (
                       <PreviousSearchSection
                         lastQuery={lastFilterSupplierQuery}
                         results={previousFilterSuppliers}
@@ -2275,45 +2286,53 @@ export const ArrivedRecap = () => {
 
               {/* Export & Import Buttons */}
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  onClick={() => exportArrivedToExcel(filteredArrivedData, `Barang_Datang_${format(new Date(), 'yyyyMMdd')}`)}
-                  disabled={filteredArrivedData.length === 0}
-                  className="flex items-center gap-1.5 bg-neutral-900 text-white hover:bg-neutral-800 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-bold transition-all text-xs shadow-2xs active:scale-95"
-                  title="Export ke File Excel (.xlsx)"
-                >
-                  <Download className="w-3.5 h-3.5" /> <span>Excel</span>
-                </button>
-                <button
-                  onClick={() => exportArrivedToTxt(filteredArrivedData, `Barang_Datang_${format(new Date(), 'yyyyMMdd')}`)}
-                  disabled={filteredArrivedData.length === 0}
-                  className="flex items-center gap-1.5 bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-medium transition-all text-xs shadow-2xs active:scale-95"
-                  title="Export ke File TXT"
-                >
-                  <Download className="w-3.5 h-3.5" /> <span>TXT</span>
-                </button>
-                <button
-                  onClick={downloadArrivedTemplate}
-                  className="flex items-center gap-1.5 bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50 px-2.5 py-1.5 rounded-xl font-medium transition-all text-xs shadow-2xs active:scale-95"
-                  title="Download Template Import Excel"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> <span>Template</span>
-                </button>
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isImporting}
-                  className="flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-bold transition-all text-xs shadow-2xs active:scale-95"
-                  title="Import dari File Excel (.xlsx)"
-                >
-                  {isImporting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  <span>{isImporting ? 'Proses...' : 'Import'}</span>
-                </button>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleImportFileChange}
-                  accept=".xlsx, .xls"
-                  className="hidden"
-                />
+                {allowExportExcel && (
+                  <button
+                    onClick={() => exportArrivedToExcel(filteredArrivedData, `Barang_Datang_${format(new Date(), 'yyyyMMdd')}`)}
+                    disabled={filteredArrivedData.length === 0}
+                    className="flex items-center gap-1.5 bg-neutral-900 text-white hover:bg-neutral-800 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-bold transition-all text-xs shadow-2xs active:scale-95"
+                    title="Export ke File Excel (.xlsx)"
+                  >
+                    <Download className="w-3.5 h-3.5" /> <span>Excel</span>
+                  </button>
+                )}
+                {allowExportTxt && (
+                  <button
+                    onClick={() => exportArrivedToTxt(filteredArrivedData, `Barang_Datang_${format(new Date(), 'yyyyMMdd')}`)}
+                    disabled={filteredArrivedData.length === 0}
+                    className="flex items-center gap-1.5 bg-white text-neutral-700 border border-neutral-200 hover:bg-neutral-50 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-medium transition-all text-xs shadow-2xs active:scale-95"
+                    title="Export ke File TXT"
+                  >
+                    <Download className="w-3.5 h-3.5" /> <span>TXT</span>
+                  </button>
+                )}
+                {allowImportExcel && (
+                  <>
+                    <button
+                      onClick={downloadArrivedTemplate}
+                      className="flex items-center gap-1.5 bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50 px-2.5 py-1.5 rounded-xl font-medium transition-all text-xs shadow-2xs active:scale-95"
+                      title="Download Template Import Excel"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> <span>Template</span>
+                    </button>
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isImporting}
+                      className="flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 px-2.5 py-1.5 rounded-xl font-bold transition-all text-xs shadow-2xs active:scale-95"
+                      title="Import dari File Excel (.xlsx)"
+                    >
+                      {isImporting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>{isImporting ? 'Proses...' : 'Import'}</span>
+                    </button>
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleImportFileChange}
+                      accept=".xlsx, .xls"
+                      className="hidden"
+                    />
+                  </>
+                )}
               </div>
             </div>
           </div>

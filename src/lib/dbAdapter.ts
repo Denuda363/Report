@@ -3,6 +3,7 @@ import { localDb, generateId } from './localDb';
 import { getSupabaseClient, checkSupabaseTableStatus, SUPABASE_SQL_SCHEMA } from './supabase';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, writeBatch, getDoc, getDocs, query, limit } from 'firebase/firestore';
 import { DbProvider, AutoDeleteMode, ClockStyle, NavbarPosition, NavbarStyle } from '../types';
+import { logDevBug } from './devLogger';
 
 export const REQUIRED_TABLES = [
   'suppliers', 
@@ -322,37 +323,37 @@ export const subscribeToCollection = (
 export const addRecord = async (collectionName: string, data: any) => {
   const provider = getDbProvider();
 
-  if (provider === 'local') {
-    const id = data.id || generateId();
-    const record = { ...data, id };
-    await localDb[collectionName as keyof typeof localDb].setItem(id, record);
-    notifyLocalChange(collectionName);
-    return id;
-  }
-
-  if (provider === 'supabase') {
-    const supabase = getSupabaseClient();
-    const id = data.id || generateId();
-    const record = { id, ...data };
-    const { error } = await supabaseWriteWithColumnFallback(
-      (p) => supabase.from(collectionName).insert([p]),
-      record
-    );
-    if (error) {
-      if (isSupabaseTableMissingError(error)) {
-        throw new Error(`Tabel '${collectionName}' belum dibuat di database Supabase. Silakan buka tab Pengaturan untuk menjalankan Script Setup Tabel.`);
-      }
-      throw new Error(error.message || `Gagal menyimpan data ke Supabase (${collectionName})`);
-    }
-    notifySupabaseChange(collectionName);
-    return id;
-  }
-
-  // Firebase
-  if (isFirebaseQuotaExceeded()) {
-    throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
-  }
   try {
+    if (provider === 'local') {
+      const id = data.id || generateId();
+      const record = { ...data, id };
+      await localDb[collectionName as keyof typeof localDb].setItem(id, record);
+      notifyLocalChange(collectionName);
+      return id;
+    }
+
+    if (provider === 'supabase') {
+      const supabase = getSupabaseClient();
+      const id = data.id || generateId();
+      const record = { id, ...data };
+      const { error } = await supabaseWriteWithColumnFallback(
+        (p) => supabase.from(collectionName).insert([p]),
+        record
+      );
+      if (error) {
+        if (isSupabaseTableMissingError(error)) {
+          throw new Error(`Tabel '${collectionName}' belum dibuat di database Supabase. Silakan buka tab Pengaturan untuk menjalankan Script Setup Tabel.`);
+        }
+        throw new Error(error.message || `Gagal menyimpan data ke Supabase (${collectionName})`);
+      }
+      notifySupabaseChange(collectionName);
+      return id;
+    }
+
+    // Firebase
+    if (isFirebaseQuotaExceeded()) {
+      throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
+    }
     const cleanData = sanitizeForFirestore(data);
     if (cleanData.id) {
       const docId = cleanData.id;
@@ -361,8 +362,19 @@ export const addRecord = async (collectionName: string, data: any) => {
     }
     const ref = await addDoc(collection(db, collectionName), cleanData);
     return ref.id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, collectionName);
+  } catch (error: any) {
+    logDevBug({
+      title: `DB Create Gagal (${provider}/${collectionName})`,
+      message: error?.message || String(error),
+      severity: 'error',
+      category: 'database',
+      source: `dbAdapter.addRecord(${provider}:${collectionName})`,
+      stack: error?.stack,
+      details: { provider, collectionName, hasId: Boolean(data?.id) }
+    });
+    if (provider === 'firebase') {
+      handleFirestoreError(error, OperationType.CREATE, collectionName);
+    }
     throw error;
   }
 };
@@ -370,56 +382,67 @@ export const addRecord = async (collectionName: string, data: any) => {
 export const updateRecord = async (collectionName: string, id: string, data: any) => {
   const provider = getDbProvider();
 
-  if (provider === 'local') {
-    const store = localDb[collectionName as keyof typeof localDb];
-    if (store) {
-      const existing: any = await store.getItem(id);
-      if (existing) {
-        await store.setItem(id, { ...existing, ...data });
-      } else {
-        await store.setItem(id, { id, ...data });
+  try {
+    if (provider === 'local') {
+      const store = localDb[collectionName as keyof typeof localDb];
+      if (store) {
+        const existing: any = await store.getItem(id);
+        if (existing) {
+          await store.setItem(id, { ...existing, ...data });
+        } else {
+          await store.setItem(id, { id, ...data });
+        }
+        notifyLocalChange(collectionName);
       }
-      notifyLocalChange(collectionName);
+      return;
     }
-    return;
-  }
 
-  if (provider === 'supabase') {
-    const supabase = getSupabaseClient();
-    const { id: _ignoredId, ...updateFields } = data || {};
-    const { data: updatedRows, error } = await supabaseWriteWithColumnFallback(
-      async (p) => await supabase.from(collectionName).update(p).eq('id', id).select('id'),
-      updateFields
-    );
-    if (error) {
-      if (isSupabaseTableMissingError(error)) {
-        throw new Error(`Tabel '${collectionName}' belum dibuat di database Supabase. Silakan buka tab Pengaturan untuk menjalankan Setup SQL.`);
-      }
-      throw new Error(error.message || `Gagal menyimpan update data di Supabase (${collectionName})`);
-    }
-    // Jika baris belum ada di Supabase, fallback ke upsert
-    if (!updatedRows || updatedRows.length === 0) {
-      const { error: upsertErr } = await supabaseWriteWithColumnFallback(
-        async (p) => await supabase.from(collectionName).upsert({ id, ...p }),
+    if (provider === 'supabase') {
+      const supabase = getSupabaseClient();
+      const { id: _ignoredId, ...updateFields } = data || {};
+      const { data: updatedRows, error } = await supabaseWriteWithColumnFallback(
+        async (p) => await supabase.from(collectionName).update(p).eq('id', id).select('id'),
         updateFields
       );
-      if (upsertErr) {
-        throw new Error(upsertErr.message || `Gagal menyimpan data baru di Supabase (${collectionName})`);
+      if (error) {
+        if (isSupabaseTableMissingError(error)) {
+          throw new Error(`Tabel '${collectionName}' belum dibuat di database Supabase. Silakan buka tab Pengaturan untuk menjalankan Setup SQL.`);
+        }
+        throw new Error(error.message || `Gagal menyimpan update data di Supabase (${collectionName})`);
       }
+      // Jika baris belum ada di Supabase, fallback ke upsert
+      if (!updatedRows || updatedRows.length === 0) {
+        const { error: upsertErr } = await supabaseWriteWithColumnFallback(
+          async (p) => await supabase.from(collectionName).upsert({ id, ...p }),
+          updateFields
+        );
+        if (upsertErr) {
+          throw new Error(upsertErr.message || `Gagal menyimpan data baru di Supabase (${collectionName})`);
+        }
+      }
+      notifySupabaseChange(collectionName);
+      return;
     }
-    notifySupabaseChange(collectionName);
-    return;
-  }
 
-  // Firebase - using setDoc with merge: true ensures safety if document does not exist yet
-  if (isFirebaseQuotaExceeded()) {
-    throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
-  }
-  try {
+    // Firebase - using setDoc with merge: true ensures safety if document does not exist yet
+    if (isFirebaseQuotaExceeded()) {
+      throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
+    }
     const cleanData = sanitizeForFirestore(data);
     await setDoc(doc(db, collectionName, id), cleanData, { merge: true });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `${collectionName}/${id}`);
+  } catch (error: any) {
+    logDevBug({
+      title: `DB Update Gagal (${provider}/${collectionName})`,
+      message: error?.message || String(error),
+      severity: 'error',
+      category: 'database',
+      source: `dbAdapter.updateRecord(${provider}:${collectionName}/${id})`,
+      stack: error?.stack,
+      details: { provider, collectionName, id }
+    });
+    if (provider === 'firebase') {
+      handleFirestoreError(error, OperationType.UPDATE, `${collectionName}/${id}`);
+    }
     throw error;
   }
 };
@@ -427,28 +450,39 @@ export const updateRecord = async (collectionName: string, id: string, data: any
 export const deleteRecord = async (collectionName: string, id: string) => {
   const provider = getDbProvider();
 
-  if (provider === 'local') {
-    await localDb[collectionName as keyof typeof localDb].removeItem(id);
-    notifyLocalChange(collectionName);
-    return;
-  }
-
-  if (provider === 'supabase') {
-    const supabase = getSupabaseClient();
-    const { error } = await supabase.from(collectionName).delete().eq('id', id);
-    if (error) throw new Error(error.message);
-    notifySupabaseChange(collectionName);
-    return;
-  }
-
-  // Firebase
-  if (isFirebaseQuotaExceeded()) {
-    throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
-  }
   try {
+    if (provider === 'local') {
+      await localDb[collectionName as keyof typeof localDb].removeItem(id);
+      notifyLocalChange(collectionName);
+      return;
+    }
+
+    if (provider === 'supabase') {
+      const supabase = getSupabaseClient();
+      const { error } = await supabase.from(collectionName).delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      notifySupabaseChange(collectionName);
+      return;
+    }
+
+    // Firebase
+    if (isFirebaseQuotaExceeded()) {
+      throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
+    }
     await deleteDoc(doc(db, collectionName, id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${collectionName}/${id}`);
+  } catch (error: any) {
+    logDevBug({
+      title: `DB Delete Gagal (${provider}/${collectionName})`,
+      message: error?.message || String(error),
+      severity: 'error',
+      category: 'database',
+      source: `dbAdapter.deleteRecord(${provider}:${collectionName}/${id})`,
+      stack: error?.stack,
+      details: { provider, collectionName, id }
+    });
+    if (provider === 'firebase') {
+      handleFirestoreError(error, OperationType.DELETE, `${collectionName}/${id}`);
+    }
     throw error;
   }
 };
@@ -460,22 +494,35 @@ export const executeBatch = async (
 
   if (provider === 'local') {
     const affectedCols = new Set<string>();
-    for (const op of operations) {
-      affectedCols.add(op.collection);
-      if (op.type === 'delete') {
-        await localDb[op.collection as keyof typeof localDb].removeItem(op.id);
-      } else if (op.type === 'update') {
-        const existing: any = await localDb[op.collection as keyof typeof localDb].getItem(op.id);
-        await localDb[op.collection as keyof typeof localDb].setItem(
-          op.id,
-          existing ? { ...existing, ...op.data } : { id: op.id, ...op.data }
-        );
-      } else if (op.type === 'set') {
-        await localDb[op.collection as keyof typeof localDb].setItem(op.id, { id: op.id, ...op.data });
+    try {
+      for (const op of operations) {
+        affectedCols.add(op.collection);
+        if (op.type === 'delete') {
+          await localDb[op.collection as keyof typeof localDb].removeItem(op.id);
+        } else if (op.type === 'update') {
+          const existing: any = await localDb[op.collection as keyof typeof localDb].getItem(op.id);
+          await localDb[op.collection as keyof typeof localDb].setItem(
+            op.id,
+            existing ? { ...existing, ...op.data } : { id: op.id, ...op.data }
+          );
+        } else if (op.type === 'set') {
+          await localDb[op.collection as keyof typeof localDb].setItem(op.id, { id: op.id, ...op.data });
+        }
       }
+      affectedCols.forEach(col => notifyLocalChange(col));
+      return;
+    } catch (error: any) {
+      logDevBug({
+        title: `DB Batch Gagal (local)`,
+        message: error?.message || String(error),
+        severity: 'error',
+        category: 'database',
+        source: `dbAdapter.executeBatch(local)`,
+        stack: error?.stack,
+        details: { provider, operationCount: operations.length }
+      });
+      throw error;
     }
-    affectedCols.forEach(col => notifyLocalChange(col));
-    return;
   }
 
   if (provider === 'supabase') {
@@ -504,6 +551,14 @@ export const executeBatch = async (
         const chunk = ids.slice(i, i + ID_CHUNK_SIZE);
         const { error } = await supabase.from(col).delete().in('id', chunk);
         if (error) {
+          logDevBug({
+            title: `DB Batch Delete Gagal (supabase/${col})`,
+            message: error.message || `Gagal menghapus batch di Supabase (${col})`,
+            severity: 'error',
+            category: 'database',
+            source: `dbAdapter.executeBatch(supabase:${col})`,
+            details: { provider, col, count: chunk.length, code: error.code }
+          });
           throw new Error(error.message || `Gagal menghapus batch di Supabase (${col})`);
         }
       }
@@ -538,6 +593,14 @@ export const executeBatch = async (
       }));
       const firstErr = results.find((r: any) => r?.error)?.error;
       if (firstErr) {
+        logDevBug({
+          title: `DB Batch Upsert/Update Gagal (supabase)`,
+          message: firstErr.message || 'Gagal menjalankan batch update di Supabase',
+          severity: 'error',
+          category: 'database',
+          source: `dbAdapter.executeBatch(supabase:upsert)`,
+          details: { provider, operationCount: otherOps.length, code: firstErr.code }
+        });
         throw new Error(firstErr.message || 'Gagal menjalankan batch update di Supabase');
       }
     }
@@ -548,7 +611,16 @@ export const executeBatch = async (
 
   // Firebase batch
   if (isFirebaseQuotaExceeded()) {
-    throw new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
+    const quotaErr = new Error('Batas kuota harian Firebase Firestore gratis telah tercapai.');
+    logDevBug({
+      title: `DB Batch Diblokir Kuota Firebase`,
+      message: quotaErr.message,
+      severity: 'warning',
+      category: 'database',
+      source: `dbAdapter.executeBatch(firebase)`,
+      details: { provider, operationCount: operations.length }
+    });
+    throw quotaErr;
   }
   let batch = writeBatch(db);
   let count = 0;
@@ -572,7 +644,16 @@ export const executeBatch = async (
   if (count > 0) batches.push(batch.commit());
   try {
     await Promise.all(batches);
-  } catch (error) {
+  } catch (error: any) {
+    logDevBug({
+      title: `DB Batch Gagal (firebase)`,
+      message: error?.message || String(error),
+      severity: 'error',
+      category: 'database',
+      source: `dbAdapter.executeBatch(firebase)`,
+      stack: error?.stack,
+      details: { provider, operationCount: operations.length }
+    });
     handleFirestoreError(error, OperationType.WRITE, 'batch');
     throw error;
   }

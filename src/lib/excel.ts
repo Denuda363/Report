@@ -1,5 +1,182 @@
 import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { Product, ReportEntry, Supplier } from '../types';
+
+export interface StyledTableColumn {
+  header: string;
+  width: number;
+  align?: 'left' | 'center' | 'right';
+  filterButton?: boolean;
+}
+
+export interface StyledSheetInput {
+  sheetName: string;
+  tableName: string;
+  columns: StyledTableColumn[];
+  rows: (string | number | boolean | null | undefined)[][];
+  headerColorArgb?: string;
+}
+
+const sanitizeExcelFilename = (name: string, fallback: string = 'Export'): string => {
+  const cleaned = (name || fallback).replace(/[\\/:*?"<>|]+/g, '-').trim();
+  return cleaned || fallback;
+};
+
+const sanitizeExcelTableName = (name: string, idx: number): string => {
+  let cleaned = (name || `TabelData${idx + 1}`).replace(/[^a-zA-Z0-9_]/g, '');
+  if (!/^[a-zA-Z_]/.test(cleaned)) cleaned = `T_${cleaned}`;
+  return cleaned || `TabelData_${idx + 1}`;
+};
+
+const sanitizeExcelSheetName = (name: string, idx: number): string => {
+  const cleaned = (name || `Sheet${idx + 1}`).replace(/[\\/*?:[\]]/g, '_').trim().slice(0, 31);
+  return cleaned || `Sheet${idx + 1}`;
+};
+
+const autoWidth = (header: string, colValues: (string | number | boolean | null | undefined)[], minW: number, maxW: number): number => {
+  let longest = header.length;
+  for (const val of colValues) {
+    if (val === null || val === undefined) continue;
+    const len = String(val).length;
+    if (len > longest) longest = len;
+  }
+  return Math.min(Math.max(longest + 4, minW), maxW);
+};
+
+export const exportStyledExcelWorkbook = async (
+  filename: string,
+  sheets: StyledSheetInput[]
+): Promise<void> => {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'ReportPro';
+  wb.created = new Date();
+
+  const dataBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FF334155' } },
+    left: { style: 'thin', color: { argb: 'FF334155' } },
+    bottom: { style: 'thin', color: { argb: 'FF334155' } },
+    right: { style: 'thin', color: { argb: 'FF334155' } }
+  };
+
+  const headerBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FF0F172A' } },
+    left: { style: 'thin', color: { argb: 'FF475569' } },
+    bottom: { style: 'medium', color: { argb: 'FF0F172A' } },
+    right: { style: 'thin', color: { argb: 'FF475569' } }
+  };
+
+  sheets.forEach((sheetCfg, sheetIdx) => {
+    const safeSheetName = sanitizeExcelSheetName(sheetCfg.sheetName, sheetIdx);
+    const safeTableName = sanitizeExcelTableName(sheetCfg.tableName, sheetIdx);
+    const ws = wb.addWorksheet(safeSheetName, {
+      views: [{ state: 'frozen', ySplit: 1, showGridLines: true }],
+      pageSetup: {
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        orientation: sheetCfg.columns.length > 6 ? 'landscape' : 'portrait'
+      }
+    });
+
+    const colCount = sheetCfg.columns.length;
+    ws.columns = sheetCfg.columns.map((col, colIdx) => {
+      const colVals = sheetCfg.rows.map((r) => r[colIdx]);
+      const computedWidth = autoWidth(col.header, colVals, col.width, 65);
+      return {
+        key: `col_${colIdx}`,
+        width: Math.max(col.width, computedWidth)
+      };
+    });
+
+    const normalizedRows =
+      sheetCfg.rows.length > 0
+        ? sheetCfg.rows.map((row) =>
+            sheetCfg.columns.map((_, cIdx) => {
+              const v = row[cIdx];
+              return v === undefined ? null : v;
+            })
+          )
+        : [sheetCfg.columns.map(() => null)];
+
+    ws.addTable({
+      name: safeTableName,
+      ref: 'A1',
+      headerRow: true,
+      totalsRow: false,
+      style: {
+        theme: 'TableStyleMedium2',
+        showRowStripes: true
+      },
+      columns: sheetCfg.columns.map((col) => ({
+        name: col.header,
+        filterButton: col.filterButton ?? true
+      })),
+      rows: normalizedRows
+    });
+
+    const headerColor = sheetCfg.headerColorArgb || 'FF1E293B';
+    const headerRow = ws.getRow(1);
+    headerRow.height = 26;
+    for (let c = 1; c <= colCount; c++) {
+      const colCfg = sheetCfg.columns[c - 1];
+      const cell = headerRow.getCell(c);
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: headerColor }
+      };
+      cell.border = headerBorder;
+      cell.alignment = {
+        horizontal: colCfg.align || 'left',
+        vertical: 'middle',
+        wrapText: true
+      };
+    }
+
+    sheetCfg.columns.forEach((colCfg, idx) => {
+      ws.getColumn(idx + 1).alignment = {
+        horizontal: colCfg.align || 'left',
+        vertical: 'middle'
+      };
+    });
+
+    for (let r = 2; r <= normalizedRows.length + 1; r++) {
+      const row = ws.getRow(r);
+      row.height = 22;
+      const isZebraRow = r % 2 === 1;
+      for (let c = 1; c <= colCount; c++) {
+        const colCfg = sheetCfg.columns[c - 1];
+        const cell = row.getCell(c);
+        cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF0F172A' } };
+        cell.border = dataBorder;
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: isZebraRow ? 'FFF1F5F9' : 'FFFFFFFF' }
+        };
+        cell.alignment = {
+          horizontal: colCfg.align || 'left',
+          vertical: 'middle'
+        };
+      }
+    }
+  });
+
+  const safeFile = sanitizeExcelFilename(filename);
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${safeFile}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
 
 export const exportReportsToTxt = (
   reports: ReportEntry[],
@@ -193,7 +370,7 @@ export const exportReportsToTxt = (
   URL.revokeObjectURL(url);
 };
 
-export const exportReportsToExcel = (
+export const exportReportsToExcel = async (
   reports: ReportEntry[],
   products: Product[],
   suppliers: Supplier[],
@@ -203,20 +380,20 @@ export const exportReportsToExcel = (
     const product = products.find(p => p.id === report.productId);
     const supplier = product ? suppliers.find(s => s.id === product.supplierId) : null;
     const isKosongPabrik = !!report.isKosongPabrik || !!product?.isKosongPabrik;
-    
+
     return {
       Date: report.date,
       Supplier: supplier?.name || 'Unknown',
       Product: product?.name || 'Unknown',
       Unit: product?.unit || '',
       Quantity: report.quantity,
-      BottomStock: (product?.bottomStock !== undefined && product?.bottomStock !== null) ? product.bottomStock : '',
+      BottomStock: (product?.bottomStock !== undefined && product?.bottomStock !== null) ? product.bottomStock : null,
       'Sudah Order': report.isOrdered ? '✓' : '-',
       'Sudah Datang': report.isArrived ? '✓' : '-',
       'Sudah Dicek': report.isChecked ? '✓' : '-',
       'Kosong Pabrik': isKosongPabrik ? '✓' : '-',
       'Order Ulang': report.isReorder ? '✓' : '-',
-      'Qty Order Ulang': report.isReorder ? report.reorderQty : '',
+      'Qty Order Ulang': report.isReorder && report.reorderQty !== undefined ? report.reorderQty : null,
       'Alasan Order Ulang': report.isReorder ? report.reorderReason || '' : '',
       'Keterangan': report.notes || '',
       _isKosongPabrik: isKosongPabrik,
@@ -228,128 +405,180 @@ export const exportReportsToExcel = (
   });
 
   // Sheet 1 (Report): Active items ONLY, excluding Kosong Pabrik.
-  // If Order Ulang is checked, re-insert as an active order request row as well.
   const normalData = dataToExport
     .filter(item => !item._isKosongPabrik)
     .flatMap(item => {
-      const rows: Record<string, any>[] = [];
+      const rows: (string | number | null)[][] = [];
       if (!item._isArrivedOnly) {
-        rows.push({
-          'Tanggal': item.Date,
-          'Supplier': item.Supplier,
-          'Produk': item.Product,
-          'Satuan': item.Unit,
-          'Qty': item.Quantity,
-          'Butom Stok': item.BottomStock,
-          'Sudah Order': item['Sudah Order'],
-          'Sudah Datang': item['Sudah Datang'],
-          'Sudah Dicek': item['Sudah Dicek'],
-          'Order Ulang': item['Order Ulang'],
-          'Qty Order Ulang': item['Qty Order Ulang'],
-          'Alasan Order Ulang': item['Alasan Order Ulang'],
-          'Keterangan': item.Keterangan
-        });
+        rows.push([
+          item.Date,
+          item.Supplier,
+          item.Product,
+          item.Unit,
+          item.Quantity,
+          item.BottomStock,
+          item['Sudah Order'],
+          item['Sudah Datang'],
+          item['Sudah Dicek'],
+          item['Order Ulang'],
+          item['Qty Order Ulang'],
+          item['Alasan Order Ulang'],
+          item.Keterangan
+        ]);
       }
       if (item._isReorder) {
-        rows.push({
-          'Tanggal': item.Date,
-          'Supplier': item.Supplier,
-          'Produk': item.Product,
-          'Satuan': item.Unit,
-          'Qty': item._reorderQty && Number(item._reorderQty) > 0 ? Number(item._reorderQty) : item.Quantity,
-          'Butom Stok': item.BottomStock,
-          'Sudah Order': '-',
-          'Sudah Datang': '-',
-          'Sudah Dicek': '-',
-          'Order Ulang': '✓',
-          'Qty Order Ulang': item['Qty Order Ulang'],
-          'Alasan Order Ulang': item['Alasan Order Ulang'],
-          'Keterangan': item._reorderReason ? `Order Ulang: ${item._reorderReason}` : 'Order Ulang'
-        });
+        rows.push([
+          item.Date,
+          item.Supplier,
+          item.Product,
+          item.Unit,
+          item._reorderQty && Number(item._reorderQty) > 0 ? Number(item._reorderQty) : item.Quantity,
+          item.BottomStock,
+          '-',
+          '-',
+          '-',
+          '✓',
+          item['Qty Order Ulang'],
+          item['Alasan Order Ulang'],
+          item._reorderReason ? `Order Ulang: ${item._reorderReason}` : 'Order Ulang'
+        ]);
       }
       return rows;
     });
 
-  // Sheet 2 (Kosong Pabrik): Rekapan list Kosong Pabrik
-  const kosongData = dataToExport
+  // Sheet 2 (Kosong Pabrik)
+  const kosongData: (string | number | null)[][] = [];
+  const existingKosongProductNames = new Set<string>();
+
+  dataToExport
     .filter(item => item._isKosongPabrik && !item._isArrivedOnly)
-    .map(item => ({
-      'Tanggal': item.Date,
-      'Supplier': item.Supplier,
-      'Produk': item.Product,
-      'Satuan': item.Unit,
-      'Qty': item.Quantity,
-      'Butom Stok': item.BottomStock,
-      'Status': 'Kosong Pabrik',
-      'Keterangan': item.Keterangan
-    }));
-
-  // Also include any master products that are marked isKosongPabrik if not already in kosongData
-  const existingKosongProductNames = new Set(kosongData.map(k => k.Produk));
-  products.filter(p => p.isKosongPabrik && !existingKosongProductNames.has(p.name)).forEach(p => {
-    const supplier = suppliers.find(s => s.id === p.supplierId);
-    kosongData.push({
-      'Tanggal': reports[0]?.date || new Date().toISOString().split('T')[0],
-      'Supplier': supplier?.name || 'Unknown',
-      'Produk': p.name,
-      'Satuan': p.unit || '',
-      'Qty': 0,
-      'Butom Stok': (p.bottomStock !== undefined && p.bottomStock !== null) ? p.bottomStock : '',
-      'Status': 'Kosong Pabrik',
-      'Keterangan': 'Master Kosong Pabrik'
+    .forEach(item => {
+      existingKosongProductNames.add(item.Product);
+      kosongData.push([
+        item.Date,
+        item.Supplier,
+        item.Product,
+        item.Unit,
+        item.Quantity,
+        item.BottomStock,
+        'Kosong Pabrik',
+        item.Keterangan
+      ]);
     });
-  });
 
-  const workbook = XLSX.utils.book_new();
+  products
+    .filter(p => p.isKosongPabrik && !existingKosongProductNames.has(p.name))
+    .forEach(p => {
+      const supplier = suppliers.find(s => s.id === p.supplierId);
+      kosongData.push([
+        reports[0]?.date || new Date().toISOString().split('T')[0],
+        supplier?.name || 'Unknown',
+        p.name,
+        p.unit || '',
+        0,
+        (p.bottomStock !== undefined && p.bottomStock !== null) ? p.bottomStock : null,
+        'Kosong Pabrik',
+        'Master Kosong Pabrik'
+      ]);
+    });
 
-  // Sheet 1: Report (Only active non-kosong items)
-  const worksheet = XLSX.utils.json_to_sheet(normalData.length > 0 ? normalData : [{ 'Info': 'Tidak ada data laporan' }]);
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Report');
+  const sheets: StyledSheetInput[] = [
+    {
+      sheetName: 'Report',
+      tableName: 'TabelDailyReport',
+      columns: [
+        { header: 'No', width: 7, align: 'center', filterButton: false },
+        { header: 'Tanggal', width: 13, align: 'center' },
+        { header: 'Supplier', width: 22, align: 'left' },
+        { header: 'Produk', width: 30, align: 'left' },
+        { header: 'Satuan', width: 10, align: 'center' },
+        { header: 'Qty', width: 9, align: 'center' },
+        { header: 'Butom Stok', width: 12, align: 'center' },
+        { header: 'Sudah Order', width: 13, align: 'center' },
+        { header: 'Sudah Datang', width: 14, align: 'center' },
+        { header: 'Sudah Dicek', width: 13, align: 'center' },
+        { header: 'Order Ulang', width: 13, align: 'center' },
+        { header: 'Qty Order Ulang', width: 16, align: 'center' },
+        { header: 'Alasan Order Ulang', width: 22, align: 'left' },
+        { header: 'Keterangan', width: 24, align: 'left' }
+      ],
+      rows: normalData.map((r, idx) => [idx + 1, ...r])
+    }
+  ];
 
-  // Sheet 2: Kosong Pabrik (Rekapan list kosong pabrik)
   if (kosongData.length > 0) {
-    const wsKosong = XLSX.utils.json_to_sheet(kosongData);
-    XLSX.utils.book_append_sheet(workbook, wsKosong, 'Kosong_Pabrik');
+    sheets.push({
+      sheetName: 'Kosong_Pabrik',
+      tableName: 'TabelKosongPabrik',
+      headerColorArgb: 'FF9F1239',
+      columns: [
+        { header: 'No', width: 7, align: 'center', filterButton: false },
+        { header: 'Tanggal', width: 13, align: 'center' },
+        { header: 'Supplier', width: 22, align: 'left' },
+        { header: 'Produk', width: 30, align: 'left' },
+        { header: 'Satuan', width: 10, align: 'center' },
+        { header: 'Qty', width: 9, align: 'center' },
+        { header: 'Butom Stok', width: 12, align: 'center' },
+        { header: 'Status', width: 16, align: 'center' },
+        { header: 'Keterangan', width: 26, align: 'left' }
+      ],
+      rows: kosongData.map((r, idx) => [idx + 1, ...r])
+    });
   }
 
-  XLSX.writeFile(workbook, `${filename}.xlsx`);
+  await exportStyledExcelWorkbook(filename, sheets);
 };
 
-export const downloadMasterDataTemplate = (existingSuppliers: Supplier[] = [], existingProducts: Product[] = []) => {
-  const wb = XLSX.utils.book_new();
-  
-  const suppliersData = existingSuppliers.length > 0 
-    ? existingSuppliers.map(s => ({ Name: s.name }))
-    : [
-        { Name: 'PT Contoh Supplier' },
-        { Name: 'CV Makmur Jaya' }
-      ];
+export const downloadMasterDataTemplate = async (
+  existingSuppliers: Supplier[] = [],
+  existingProducts: Product[] = []
+) => {
+  const suppliersRows =
+    existingSuppliers.length > 0
+      ? existingSuppliers.map(s => [s.name])
+      : [['PT Contoh Supplier'], ['CV Makmur Jaya']];
 
-  const suppliersSheet = XLSX.utils.json_to_sheet(suppliersData);
-  XLSX.utils.book_append_sheet(wb, suppliersSheet, 'Suppliers');
+  const productsRows =
+    existingProducts.length > 0
+      ? existingProducts.map(p => {
+          const supplier = existingSuppliers.find(s => s.id === p.supplierId);
+          return [
+            p.name,
+            p.unit,
+            supplier?.name || '',
+            p.bottomStock !== undefined ? p.bottomStock : null,
+            p.stock !== undefined ? p.stock : null,
+            p.location || '',
+            p.category || ''
+          ];
+        })
+      : [
+          ['Kopi Arabika 1kg', 'pcs', 'PT Contoh Supplier', 30, 100, 'Rak A1', 'Minuman'],
+          ['Gula Aren Cair', 'Botol', 'CV Makmur Jaya', 10, 50, 'Gudang', 'Minuman']
+        ];
 
-  const productsData = existingProducts.length > 0
-    ? existingProducts.map(p => {
-        const supplier = existingSuppliers.find(s => s.id === p.supplierId);
-        return {
-          Name: p.name,
-          Unit: p.unit,
-          Supplier: supplier?.name || '',
-          'Butom Stok': p.bottomStock !== undefined ? p.bottomStock : '',
-          'Stok': p.stock !== undefined ? p.stock : '',
-          'Lokasi': p.location || '',
-          'Kategori': p.category || ''
-        };
-      })
-    : [
-        { Name: 'Kopi Arabika 1kg', Unit: 'pcs', Supplier: 'PT Contoh Supplier', 'Butom Stok': 30, 'Stok': 100, 'Lokasi': 'Rak A1', 'Kategori': 'Minuman' },
-        { Name: 'Gula Aren Cair', Unit: 'Botol', Supplier: 'CV Makmur Jaya', 'Butom Stok': 10, 'Stok': 50, 'Lokasi': 'Gudang', 'Kategori': 'Minuman' }
-      ];
-
-  const productsSheet = XLSX.utils.json_to_sheet(productsData);
-  XLSX.utils.book_append_sheet(wb, productsSheet, 'Products');
-
-  XLSX.writeFile(wb, 'Master_Data_Template.xlsx');
+  await exportStyledExcelWorkbook('Master_Data_Template', [
+    {
+      sheetName: 'Suppliers',
+      tableName: 'TabelSuppliers',
+      columns: [{ header: 'Name', width: 34, align: 'left' }],
+      rows: suppliersRows
+    },
+    {
+      sheetName: 'Products',
+      tableName: 'TabelProducts',
+      columns: [
+        { header: 'Name', width: 32, align: 'left' },
+        { header: 'Unit', width: 11, align: 'center' },
+        { header: 'Supplier', width: 24, align: 'left' },
+        { header: 'Butom Stok', width: 13, align: 'center' },
+        { header: 'Stok', width: 11, align: 'center' },
+        { header: 'Lokasi', width: 16, align: 'center' },
+        { header: 'Kategori', width: 18, align: 'left' }
+      ],
+      rows: productsRows
+    }
+  ]);
 };
 
 export const exportArrivedToTxt = (
@@ -412,28 +641,50 @@ export const exportProductsToTxt = (
   URL.revokeObjectURL(url);
 };
 
-export const downloadDailyReportTemplate = () => {
-  const wb = XLSX.utils.book_new();
-  const templateData = [
-    {
-      'Tanggal (YYYY-MM-DD)': new Date().toISOString().split('T')[0],
-      'Supplier': 'PT Contoh Supplier',
-      'Produk': 'Kopi Arabika 1kg',
-      'Qty': 5,
-      'Keterangan': 'Pesan hari ini'
-    },
-    {
-      'Tanggal (YYYY-MM-DD)': new Date().toISOString().split('T')[0],
-      'Supplier': 'CV Makmur Jaya',
-      'Produk': 'Gula Aren Cair',
-      'Qty': 10,
-      'Keterangan': ''
-    }
-  ];
+export const exportProductsTemplateToExcel = async (
+  productsToExport: Product[],
+  filename: string = 'Master Data'
+) => {
+  const sortedNames = productsToExport
+    .map(p => (p.name || '').trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
 
-  const ws = XLSX.utils.json_to_sheet(templateData);
-  XLSX.utils.book_append_sheet(wb, ws, 'Import_Report');
-  XLSX.writeFile(wb, 'Daily_Report_Import_Template.xlsx');
+  await exportStyledExcelWorkbook(filename, [
+    {
+      sheetName: 'Master Data',
+      tableName: 'TabelMasterProduk',
+      columns: [
+        { header: 'No', width: 7, align: 'center', filterButton: false },
+        { header: 'Nama Barang', width: 30, align: 'left', filterButton: true },
+        { header: 'Stok', width: 14, align: 'center', filterButton: false },
+        { header: 'Qty Pengajuan Order', width: 24, align: 'center', filterButton: false },
+        { header: 'QTY Order', width: 16, align: 'center', filterButton: false }
+      ],
+      rows: sortedNames.map((name, idx) => [idx + 1, name, null, null, null])
+    }
+  ]);
+};
+
+export const downloadDailyReportTemplate = async () => {
+  const today = new Date().toISOString().split('T')[0];
+  await exportStyledExcelWorkbook('Daily_Report_Import_Template', [
+    {
+      sheetName: 'Import_Report',
+      tableName: 'TabelTemplateDailyReport',
+      columns: [
+        { header: 'Tanggal (YYYY-MM-DD)', width: 22, align: 'center' },
+        { header: 'Supplier', width: 24, align: 'left' },
+        { header: 'Produk', width: 28, align: 'left' },
+        { header: 'Qty', width: 10, align: 'center' },
+        { header: 'Keterangan', width: 26, align: 'left' }
+      ],
+      rows: [
+        [today, 'PT Contoh Supplier', 'Kopi Arabika 1kg', 5, 'Pesan hari ini'],
+        [today, 'CV Makmur Jaya', 'Gula Aren Cair', 10, '']
+      ]
+    }
+  ]);
 };
 
 export const parseDailyReportImport = async (file: File) => {
@@ -573,79 +824,70 @@ export const parseMasterDataImport = async (file: File) => {
   });
 };
 
-export const exportArrivedToExcel = (
+export const exportArrivedToExcel = async (
   arrivedData: any[],
   filename: string = 'Barang_Datang'
 ) => {
-  const dataToExport = arrivedData.map(item => ({
-    'Tanggal': item.date,
-    'Supplier': item.supplierName || 'Unknown',
-    'Produk': item.productName || 'Unknown',
-    'Satuan': item.unit || 'pcs',
-    'Qty Datang': item.arrivedQty !== undefined && item.arrivedQty !== null ? item.arrivedQty : (item.quantity || 0),
-    'Keterangan': item.notes || '',
-    'Order Ulang': item.isReorder ? 'Ya' : 'Tidak',
-    'Qty Order Ulang': item.isReorder && item.reorderQty ? item.reorderQty : '',
-    'Alasan Order Ulang': item.isReorder && item.reorderReason ? item.reorderReason : '',
-    'Tipe': item.isArrivedOnly ? 'Tanpa Sales Report' : 'Sales Linked'
-  }));
+  const rows = arrivedData.map((item, idx) => [
+    idx + 1,
+    item.date || '-',
+    item.supplierName || 'Unknown',
+    item.productName || 'Unknown',
+    item.unit || 'pcs',
+    item.arrivedQty !== undefined && item.arrivedQty !== null ? item.arrivedQty : (item.quantity || 0),
+    item.notes || '',
+    item.isReorder ? 'Ya' : 'Tidak',
+    item.isReorder && item.reorderQty ? item.reorderQty : null,
+    item.isReorder && item.reorderReason ? item.reorderReason : '',
+    item.isArrivedOnly ? 'Tanpa Sales Report' : 'Sales Linked'
+  ]);
 
-  const worksheet = XLSX.utils.json_to_sheet(dataToExport);
-  worksheet['!cols'] = [
-    { wch: 14 },
-    { wch: 22 },
-    { wch: 28 },
-    { wch: 10 },
-    { wch: 12 },
-    { wch: 30 },
-    { wch: 14 },
-    { wch: 16 },
-    { wch: 25 },
-    { wch: 20 }
-  ];
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Barang_Datang');
-  XLSX.writeFile(workbook, `${filename}.xlsx`);
+  await exportStyledExcelWorkbook(filename, [
+    {
+      sheetName: 'Barang_Datang',
+      tableName: 'TabelBarangDatang',
+      headerColorArgb: 'FF0F766E',
+      columns: [
+        { header: 'No', width: 7, align: 'center', filterButton: false },
+        { header: 'Tanggal', width: 14, align: 'center' },
+        { header: 'Supplier', width: 22, align: 'left' },
+        { header: 'Produk', width: 28, align: 'left' },
+        { header: 'Satuan', width: 10, align: 'center' },
+        { header: 'Qty Datang', width: 13, align: 'center' },
+        { header: 'Keterangan', width: 28, align: 'left' },
+        { header: 'Order Ulang', width: 14, align: 'center' },
+        { header: 'Qty Order Ulang', width: 16, align: 'center' },
+        { header: 'Alasan Order Ulang', width: 24, align: 'left' },
+        { header: 'Tipe', width: 20, align: 'center' }
+      ],
+      rows
+    }
+  ]);
 };
 
-export const downloadArrivedTemplate = () => {
-  const wb = XLSX.utils.book_new();
-  const templateData = [
+export const downloadArrivedTemplate = async () => {
+  const today = new Date().toISOString().split('T')[0];
+  await exportStyledExcelWorkbook('Template_Import_Barang_Datang', [
     {
-      'Tanggal (YYYY-MM-DD)': new Date().toISOString().split('T')[0],
-      'Supplier': 'PT Contoh Supplier',
-      'Produk': 'Kopi Arabika 1kg',
-      'Qty Datang': 10,
-      'Keterangan': 'Kemasan aman tidak bocor',
-      'Order Ulang (Ya/Tidak)': 'Tidak',
-      'Qty Order Ulang': '',
-      'Alasan Order Ulang': ''
-    },
-    {
-      'Tanggal (YYYY-MM-DD)': new Date().toISOString().split('T')[0],
-      'Supplier': 'CV Makmur Jaya',
-      'Produk': 'Gula Aren Cair',
-      'Qty Datang': 5,
-      'Keterangan': 'Barang tiba siang hari',
-      'Order Ulang (Ya/Tidak)': 'Ya',
-      'Qty Order Ulang': 10,
-      'Alasan Order Ulang': 'Stok cepat habis'
+      sheetName: 'Import_Barang_Datang',
+      tableName: 'TabelTemplateBarangDatang',
+      headerColorArgb: 'FF0F766E',
+      columns: [
+        { header: 'Tanggal (YYYY-MM-DD)', width: 22, align: 'center' },
+        { header: 'Supplier', width: 22, align: 'left' },
+        { header: 'Produk', width: 28, align: 'left' },
+        { header: 'Qty Datang', width: 14, align: 'center' },
+        { header: 'Keterangan', width: 28, align: 'left' },
+        { header: 'Order Ulang (Ya/Tidak)', width: 22, align: 'center' },
+        { header: 'Qty Order Ulang', width: 16, align: 'center' },
+        { header: 'Alasan Order Ulang', width: 24, align: 'left' }
+      ],
+      rows: [
+        [today, 'PT Contoh Supplier', 'Kopi Arabika 1kg', 10, 'Kemasan aman tidak bocor', 'Tidak', null, ''],
+        [today, 'CV Makmur Jaya', 'Gula Aren Cair', 5, 'Barang tiba siang hari', 'Ya', 10, 'Stok cepat habis']
+      ]
     }
-  ];
-
-  const ws = XLSX.utils.json_to_sheet(templateData);
-  ws['!cols'] = [
-    { wch: 22 },
-    { wch: 22 },
-    { wch: 28 },
-    { wch: 14 },
-    { wch: 30 },
-    { wch: 22 },
-    { wch: 16 },
-    { wch: 25 }
-  ];
-  XLSX.utils.book_append_sheet(wb, ws, 'Import_Barang_Datang');
-  XLSX.writeFile(wb, 'Template_Import_Barang_Datang.xlsx');
+  ]);
 };
 
 export const formatExcelDate = (date: any): string => {
@@ -764,12 +1006,10 @@ export interface NearExpiredImportRow {
   rowNumber: number;
 }
 
-export const downloadNearExpiredTemplate = (
+export const downloadNearExpiredTemplate = async (
   existingProducts: Product[] = [],
   existingSuppliers: Supplier[] = []
 ) => {
-  const wb = XLSX.utils.book_new();
-
   const today = new Date();
   const sampleDate1 = new Date(today.getFullYear(), today.getMonth() + 2, 15).toISOString().split('T')[0];
   const sampleDate2 = new Date(today.getFullYear(), today.getMonth() + 4, 28).toISOString().split('T')[0];
@@ -779,57 +1019,64 @@ export const downloadNearExpiredTemplate = (
   const firstSup = firstProd ? existingSuppliers.find(s => s.id === firstProd.supplierId)?.name : undefined;
   const secondSup = secondProd ? existingSuppliers.find(s => s.id === secondProd.supplierId)?.name : undefined;
 
-  const templateData = [
+  await exportStyledExcelWorkbook('Template_Import_Expired_Dekat', [
     {
-      'Nama Produk': firstProd?.name || 'Paracetamol 500mg Box',
-      'No. Batch': 'B24091A',
-      'Tanggal Expired (YYYY-MM-DD)': sampleDate1,
-      'Perkiraan Supplier': firstSup || existingSuppliers[0]?.name || 'PT Contoh Supplier',
-      'Jumlah (Qty)': 12,
-      'Satuan': firstProd?.unit || 'Box',
-      'Status (Pending/Retur/Selesai/Pemusnahan)': 'Pending',
-      'Catatan': 'Prioritaskan penjualan / cek retur PBF'
+      sheetName: 'Import_Expired_Dekat',
+      tableName: 'TabelTemplateExpired',
+      headerColorArgb: 'FF9A3412',
+      columns: [
+        { header: 'Nama Produk', width: 32, align: 'left' },
+        { header: 'No. Batch', width: 16, align: 'center' },
+        { header: 'Tanggal Expired (YYYY-MM-DD)', width: 28, align: 'center' },
+        { header: 'Perkiraan Supplier', width: 26, align: 'left' },
+        { header: 'Jumlah (Qty)', width: 14, align: 'center' },
+        { header: 'Satuan', width: 12, align: 'center' },
+        { header: 'Status (Pending/Retur/Selesai/Pemusnahan)', width: 38, align: 'center' },
+        { header: 'Catatan', width: 34, align: 'left' }
+      ],
+      rows: [
+        [
+          firstProd?.name || 'Paracetamol 500mg Box',
+          'B24091A',
+          sampleDate1,
+          firstSup || existingSuppliers[0]?.name || 'PT Contoh Supplier',
+          12,
+          firstProd?.unit || 'Box',
+          'Pending',
+          'Prioritaskan penjualan / cek retur PBF'
+        ],
+        [
+          secondProd?.name || 'Vitamin C 500mg Strip',
+          'VC88210',
+          sampleDate2,
+          secondSup || existingSuppliers[0]?.name || 'CV Makmur Jaya',
+          25,
+          secondProd?.unit || 'Strip',
+          'Pending',
+          'Monitoring berkala'
+        ]
+      ]
     },
     {
-      'Nama Produk': secondProd?.name || 'Vitamin C 500mg Strip',
-      'No. Batch': 'VC88210',
-      'Tanggal Expired (YYYY-MM-DD)': sampleDate2,
-      'Perkiraan Supplier': secondSup || existingSuppliers[0]?.name || 'CV Makmur Jaya',
-      'Jumlah (Qty)': 25,
-      'Satuan': secondProd?.unit || 'Strip',
-      'Status (Pending/Retur/Selesai/Pemusnahan)': 'Pending',
-      'Catatan': 'Monitoring berkala'
+      sheetName: 'Panduan_Pengisian',
+      tableName: 'TabelPanduanExpired',
+      columns: [
+        { header: 'Kolom', width: 40, align: 'left' },
+        { header: 'Wajib', width: 12, align: 'center' },
+        { header: 'Format', width: 65, align: 'left' }
+      ],
+      rows: [
+        ['Nama Produk', 'Ya', 'Teks nama produk (otomatis terhubung ke Master Data jika nama sama)'],
+        ['No. Batch', 'Ya', 'Kode batch produk, otomatis diubah ke huruf kapital (contoh: B24091A)'],
+        ['Tanggal Expired (YYYY-MM-DD)', 'Ya', 'Format YYYY-MM-DD (2026-08-15), DD/MM/YYYY, atau sel Tanggal Excel'],
+        ['Perkiraan Supplier', 'Opsional', 'Nama supplier; jika dikosongkan otomatis diambil dari Master Data produk'],
+        ['Jumlah (Qty)', 'Opsional', 'Angka jumlah stok (contoh: 12)'],
+        ['Satuan', 'Opsional', 'Satuan unit (Pcs, Box, Strip, Botol, dll). Default mengikuti Master Data / Pcs'],
+        ['Status (Pending/Retur/Selesai/Pemusnahan)', 'Opsional', 'Isi salah satu: Pending, Retur, Selesai, atau Pemusnahan (default: Pending)'],
+        ['Catatan', 'Opsional', 'Rencana penanganan / keterangan tambahan']
+      ]
     }
-  ];
-
-  const ws = XLSX.utils.json_to_sheet(templateData);
-  ws['!cols'] = [
-    { wch: 32 }, // Nama Produk
-    { wch: 16 }, // No. Batch
-    { wch: 28 }, // Tanggal Expired
-    { wch: 26 }, // Perkiraan Supplier
-    { wch: 14 }, // Jumlah (Qty)
-    { wch: 12 }, // Satuan
-    { wch: 38 }, // Status
-    { wch: 34 }, // Catatan
-  ];
-  XLSX.utils.book_append_sheet(wb, ws, 'Import_Expired_Dekat');
-
-  const guideData = [
-    { Kolom: 'Nama Produk', Wajib: 'Ya', Format: 'Teks nama produk (otomatis terhubung ke Master Data jika nama sama)' },
-    { Kolom: 'No. Batch', Wajib: 'Ya', Format: 'Kode batch produk, otomatis diubah ke huruf kapital (contoh: B24091A)' },
-    { Kolom: 'Tanggal Expired (YYYY-MM-DD)', Wajib: 'Ya', Format: 'Format YYYY-MM-DD (2026-08-15), DD/MM/YYYY, atau sel Tanggal Excel' },
-    { Kolom: 'Perkiraan Supplier', Wajib: 'Opsional', Format: 'Nama supplier; jika dikosongkan otomatis diambil dari Master Data produk' },
-    { Kolom: 'Jumlah (Qty)', Wajib: 'Opsional', Format: 'Angka jumlah stok (contoh: 12)' },
-    { Kolom: 'Satuan', Wajib: 'Opsional', Format: 'Satuan unit (Pcs, Box, Strip, Botol, dll). Default mengikuti Master Data / Pcs' },
-    { Kolom: 'Status (Pending/Retur/Selesai/Pemusnahan)', Wajib: 'Opsional', Format: 'Isi salah satu: Pending, Retur, Selesai, atau Pemusnahan (default: Pending)' },
-    { Kolom: 'Catatan', Wajib: 'Opsional', Format: 'Rencana penanganan / keterangan tambahan' },
-  ];
-  const guideWs = XLSX.utils.json_to_sheet(guideData);
-  guideWs['!cols'] = [{ wch: 40 }, { wch: 12 }, { wch: 68 }];
-  XLSX.utils.book_append_sheet(wb, guideWs, 'Panduan_Pengisian');
-
-  XLSX.writeFile(wb, 'Template_Import_Expired_Dekat.xlsx');
+  ]);
 };
 
 const normalizeExcelHeaderKey = (key: string): string =>

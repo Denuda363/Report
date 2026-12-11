@@ -19,6 +19,9 @@ import { useAppContext } from '../store/AppContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ChatBox } from './ChatBox';
 import { DbPinModal } from './common/DbPinModal';
+import { FeatureFlagKey, useAllFeatureFlags, useSecretVersionTap } from '../lib/devMode';
+import { DevErrorBoundary } from './DevErrorBoundary';
+import { DeveloperModeModal } from './DeveloperModeModal';
 
 export type TabId = 'dashboard' | 'master' | 'report' | 'arrived' | 'stockout' | 'kosong' | 'lowstock' | 'expired' | 'settings';
 
@@ -127,10 +130,14 @@ export const Layout = () => {
     setRailTooltip(null);
   }, [navPos]);
 
+  const featureFlags = useAllFeatureFlags();
+  const handleSecretVersionTap = useSecretVersionTap();
+
   const showRailTooltip = (
     el: HTMLElement,
     info: { title: string; subtitle?: string; badge?: number; badgeColor?: string }
   ) => {
+    if (featureFlags.ui_floating_tooltips === false) return;
     if (!isDesktopSidebarCollapsed || typeof window === 'undefined' || window.innerWidth < 768) return;
     const rect = el.getBoundingClientRect();
     setRailTooltip({
@@ -155,8 +162,9 @@ export const Layout = () => {
     return (products || []).filter(p => p.isKosongPabrik).length;
   }, [products]);
 
-  const tabs: {
+  const allTabs: {
     id: TabId;
+    flagKey: FeatureFlagKey;
     label: string;
     shortLabel: string;
     icon: any;
@@ -167,6 +175,7 @@ export const Layout = () => {
   }[] = [
     { 
       id: 'dashboard', 
+      flagKey: 'tab_dashboard',
       label: 'Dashboard', 
       shortLabel: 'Beranda',
       icon: LayoutDashboard, 
@@ -175,6 +184,7 @@ export const Layout = () => {
     },
     { 
       id: 'report', 
+      flagKey: 'tab_report',
       label: 'Daily Report', 
       shortLabel: 'Daily',
       icon: FileText, 
@@ -183,6 +193,7 @@ export const Layout = () => {
     },
     { 
       id: 'arrived', 
+      flagKey: 'tab_arrived',
       label: 'Barang Datang', 
       shortLabel: 'Datang',
       icon: PackageOpen, 
@@ -191,6 +202,7 @@ export const Layout = () => {
     },
     { 
       id: 'stockout', 
+      flagKey: 'tab_stockout',
       label: 'Pengeluaran', 
       shortLabel: 'Keluar',
       icon: PackageMinus, 
@@ -199,6 +211,7 @@ export const Layout = () => {
     },
     { 
       id: 'expired', 
+      flagKey: 'tab_expired',
       label: 'Expired Dekat', 
       shortLabel: 'Expired',
       icon: CalendarClock, 
@@ -209,6 +222,7 @@ export const Layout = () => {
     },
     { 
       id: 'lowstock', 
+      flagKey: 'tab_lowstock',
       label: 'Stok Menipis', 
       shortLabel: 'Menipis',
       icon: AlertTriangle, 
@@ -219,6 +233,7 @@ export const Layout = () => {
     },
     { 
       id: 'kosong', 
+      flagKey: 'tab_kosong',
       label: 'Kosong Pabrik', 
       shortLabel: 'Kosong',
       icon: Factory, 
@@ -229,6 +244,7 @@ export const Layout = () => {
     },
     { 
       id: 'master', 
+      flagKey: 'tab_master',
       label: 'Master Data', 
       shortLabel: 'Master',
       icon: Package, 
@@ -237,6 +253,7 @@ export const Layout = () => {
     },
     { 
       id: 'settings', 
+      flagKey: 'tab_settings',
       label: 'Settings', 
       shortLabel: 'Setting',
       icon: Settings, 
@@ -245,7 +262,23 @@ export const Layout = () => {
     },
   ];
 
-  const currentTab = tabs.find(t => t.id === activeTab) || tabs[0];
+  const tabs = allTabs.filter(t => featureFlags[t.flagKey] !== false);
+
+  useEffect(() => {
+    if (tabs.length > 0 && !tabs.some(t => t.id === activeTab)) {
+      setActiveTab(tabs[0].id);
+    }
+  }, [tabs, activeTab]);
+
+  const currentTab = tabs.find(t => t.id === activeTab) || tabs[0] || {
+    id: 'dashboard' as TabId,
+    flagKey: 'tab_dashboard' as FeatureFlagKey,
+    label: 'Daily Report Pro',
+    shortLabel: 'Beranda',
+    icon: LayoutDashboard,
+    category: 'Master & Sistem' as const,
+    desc: 'Semua modul tampilan sedang dinonaktifkan.'
+  };
 
   // Mobile Bottom Bar Navigation tabs (Primary 4 items + Menu Button)
   const primaryMobileTabs: TabId[] = ['dashboard', 'report', 'arrived', 'stockout'];
@@ -715,7 +748,7 @@ export const Layout = () => {
                 : "border-t border-theme-300"
         )}>
           {/* Compact Live Database Status Orb when Minimized */}
-          {isDesktopSidebarCollapsed && (
+          {featureFlags.ui_db_status_card !== false && isDesktopSidebarCollapsed && (
             <div
               onMouseEnter={(e) =>
                 showRailTooltip(e.currentTarget, {
@@ -744,91 +777,98 @@ export const Layout = () => {
             </div>
           )}
 
-          <button 
-            onClick={() => {
-              setIsDesktopSidebarCollapsed(!isDesktopSidebarCollapsed);
-              setRailTooltip(null);
-            }}
-            onMouseEnter={(e) =>
-              showRailTooltip(e.currentTarget, {
-                title: 'Perbesar Sidebar',
-                subtitle: 'Tampilkan label menu lengkap'
-              })
-            }
-            onMouseLeave={() => setRailTooltip(null)}
-            className={cn(
-              "flex items-center justify-center transition-all duration-200 active:scale-95",
-              isDesktopSidebarCollapsed
-                ? "w-12 h-10 mx-auto px-0 gap-0 hover:scale-105"
-                : "w-full px-3 py-2 gap-2",
-              isIphoneNav
-                ? "rounded-2xl bg-white/85 hover:bg-white text-neutral-700 border border-white shadow-xs"
-                : isWindows11Nav
-                  ? "rounded-xl bg-white/85 hover:bg-white text-neutral-700 border border-neutral-200/80 shadow-2xs"
-                  : isUbuntuNav
-                    ? "rounded-xl bg-[#E95420]/20 hover:bg-[#E95420]/30 text-white border border-[#E95420]/40"
-                    : "rounded-xl bg-theme-200/80 hover:bg-theme-200 text-theme-900 border border-theme-300/80"
-            )}
-            aria-label={isDesktopSidebarCollapsed ? "Perbesar Sidebar" : "Perkecil Sidebar"}
-          >
-            {isDesktopSidebarCollapsed ? (
-              navPos === 'right' ? <ChevronLeft className="w-4 h-4 shrink-0" /> : <ChevronRight className="w-4 h-4 shrink-0" />
-            ) : (
-              <>
-                {navPos === 'right' ? (
-                  <>
-                    <span className="text-xs font-semibold truncate">Perkecil Sidebar</span>
-                    <ChevronRight className="w-4 h-4 shrink-0" />
-                  </>
-                ) : (
-                  <>
-                    <ChevronLeft className="w-4 h-4 shrink-0" />
-                    <span className="text-xs font-semibold truncate">Perkecil Sidebar</span>
-                  </>
-                )}
-              </>
-            )}
-          </button>
+          {featureFlags.ui_sidebar_collapse_toggle !== false && (
+            <button 
+              onClick={() => {
+                setIsDesktopSidebarCollapsed(!isDesktopSidebarCollapsed);
+                setRailTooltip(null);
+              }}
+              onMouseEnter={(e) =>
+                showRailTooltip(e.currentTarget, {
+                  title: 'Perbesar Sidebar',
+                  subtitle: 'Tampilkan label menu lengkap'
+                })
+              }
+              onMouseLeave={() => setRailTooltip(null)}
+              className={cn(
+                "flex items-center justify-center transition-all duration-200 active:scale-95",
+                isDesktopSidebarCollapsed
+                  ? "w-12 h-10 mx-auto px-0 gap-0 hover:scale-105"
+                  : "w-full px-3 py-2 gap-2",
+                isIphoneNav
+                  ? "rounded-2xl bg-white/85 hover:bg-white text-neutral-700 border border-white shadow-xs"
+                  : isWindows11Nav
+                    ? "rounded-xl bg-white/85 hover:bg-white text-neutral-700 border border-neutral-200/80 shadow-2xs"
+                    : isUbuntuNav
+                      ? "rounded-xl bg-[#E95420]/20 hover:bg-[#E95420]/30 text-white border border-[#E95420]/40"
+                      : "rounded-xl bg-theme-200/80 hover:bg-theme-200 text-theme-900 border border-theme-300/80"
+              )}
+              aria-label={isDesktopSidebarCollapsed ? "Perbesar Sidebar" : "Perkecil Sidebar"}
+            >
+              {isDesktopSidebarCollapsed ? (
+                navPos === 'right' ? <ChevronLeft className="w-4 h-4 shrink-0" /> : <ChevronRight className="w-4 h-4 shrink-0" />
+              ) : (
+                <>
+                  {navPos === 'right' ? (
+                    <>
+                      <span className="text-xs font-semibold truncate">Perkecil Sidebar</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <ChevronLeft className="w-4 h-4 shrink-0" />
+                      <span className="text-xs font-semibold truncate">Perkecil Sidebar</span>
+                    </>
+                  )}
+                </>
+              )}
+            </button>
+          )}
           
           {/* Expanded Database Status Card */}
-          <div className={cn(
-            "flex flex-col gap-1 shadow-sm transition-all duration-200 p-3 w-full",
-            isDesktopSidebarCollapsed ? "hidden" : "flex",
-            isIphoneNav
-              ? "bg-theme-500 text-white rounded-[18px]"
-              : isWindows11Nav
-                ? "bg-white/90 text-neutral-800 border border-neutral-200/80 rounded-xl"
-                : isUbuntuNav
-                  ? "bg-white/10 text-white border border-white/15 rounded-xl"
-                  : "bg-theme-500 text-white rounded-2xl"
-          )}>
-            <div className="flex items-center justify-between gap-2">
-              <span className={cn(
-                "text-[10px] font-bold uppercase tracking-wider",
-                isWindows11Nav ? "text-theme-700" : isUbuntuNav ? "text-[#F89B7A]" : "opacity-90"
-              )}>
-                Database Status
-              </span>
-              <span className={cn(
-                "w-2 h-2 rounded-full shrink-0",
-                dbProvider === 'local' ? "bg-amber-300" : "bg-emerald-400"
-              )} />
+          {featureFlags.ui_db_status_card !== false && (
+            <div className={cn(
+              "flex flex-col gap-1 shadow-sm transition-all duration-200 p-3 w-full",
+              isDesktopSidebarCollapsed ? "hidden" : "flex",
+              isIphoneNav
+                ? "bg-theme-500 text-white rounded-[18px]"
+                : isWindows11Nav
+                  ? "bg-white/90 text-neutral-800 border border-neutral-200/80 rounded-xl"
+                  : isUbuntuNav
+                    ? "bg-white/10 text-white border border-white/15 rounded-xl"
+                    : "bg-theme-500 text-white rounded-2xl"
+            )}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={cn(
+                  "text-[10px] font-bold uppercase tracking-wider",
+                  isWindows11Nav ? "text-theme-700" : isUbuntuNav ? "text-[#F89B7A]" : "opacity-90"
+                )}>
+                  Database Status
+                </span>
+                <span className={cn(
+                  "w-2 h-2 rounded-full shrink-0",
+                  dbProvider === 'local' ? "bg-amber-300" : "bg-emerald-400"
+                )} />
+              </div>
+              <p className="text-xs font-medium leading-snug">
+                {dbProvider === 'firebase' ? 'Google Firestore Online' : dbProvider === 'supabase' ? 'Supabase Online' : 'Penyimpanan Lokal Offline'}
+              </p>
             </div>
-            <p className="text-xs font-medium leading-snug">
-              {dbProvider === 'firebase' ? 'Google Firestore Online' : dbProvider === 'supabase' ? 'Supabase Online' : 'Penyimpanan Lokal Offline'}
-            </p>
-          </div>
+          )}
 
           <div className={cn(
-            "text-center text-[10px] font-medium pt-0.5",
+            "text-center text-[10px] font-medium pt-0.5 select-none",
             isDesktopSidebarCollapsed ? "hidden" : "block",
             isUbuntuNav ? "text-white/65" : "text-theme-600-text/80"
           )}>
             Daily Report Pro{' '}
-            <span className={cn(
-              "font-bold px-1.5 py-0.2 rounded",
-              isUbuntuNav ? "text-white bg-[#E95420]/90" : "text-emerald-800 bg-emerald-100"
-            )}>
+            <span
+              onClick={handleSecretVersionTap}
+              className={cn(
+                "font-bold px-1.5 py-0.2 rounded cursor-default select-none",
+                isUbuntuNav ? "text-white bg-[#E95420]/90" : "text-emerald-800 bg-emerald-100"
+              )}
+            >
               v3.2.0
             </span>{' '}
             • © 2026 <strong className={cn("font-bold", isUbuntuNav ? "text-white" : "text-theme-900")}>Denuda</strong>
@@ -937,7 +977,8 @@ export const Layout = () => {
       <div className="grid grid-cols-5 md:hidden items-center justify-items-stretch max-w-lg mx-auto">
         {/* Primary 4 slots */}
         {(['dashboard', 'report', 'arrived', 'stockout'] as TabId[]).map((tabId) => {
-          const tab = tabs.find(t => t.id === tabId)!;
+          const tab = tabs.find(t => t.id === tabId);
+          if (!tab) return null;
           const isActive = activeTab === tabId;
           return (
             <button
@@ -1316,27 +1357,29 @@ export const Layout = () => {
             </div>
 
             {/* Quick Search inside Drawer */}
-            <div className="relative mt-3">
-              <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5" />
-              <input 
-                type="text"
-                placeholder="Cari fitur / menu..."
-                value={mobileMenuSearch}
-                onChange={(e) => setMobileMenuSearch(e.target.value)}
-                className={cn(
-                  "w-full pl-9 pr-8 py-2 bg-white border border-theme-200 text-xs font-medium text-neutral-900 placeholder:text-neutral-400 outline-none focus:border-theme-500 focus:ring-2 focus:ring-theme-100 transition-all",
-                  isIphoneNav ? "rounded-2xl bg-neutral-100/80" : isWindows11Nav ? "rounded-lg" : "rounded-xl"
+            {featureFlags.ui_mobile_menu_search !== false && (
+              <div className="relative mt-3">
+                <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5" />
+                <input 
+                  type="text"
+                  placeholder="Cari fitur / menu..."
+                  value={mobileMenuSearch}
+                  onChange={(e) => setMobileMenuSearch(e.target.value)}
+                  className={cn(
+                    "w-full pl-9 pr-8 py-2 bg-white border border-theme-200 text-xs font-medium text-neutral-900 placeholder:text-neutral-400 outline-none focus:border-theme-500 focus:ring-2 focus:ring-theme-100 transition-all",
+                    isIphoneNav ? "rounded-2xl bg-neutral-100/80" : isWindows11Nav ? "rounded-lg" : "rounded-xl"
+                  )}
+                />
+                {mobileMenuSearch && (
+                  <button 
+                    onClick={() => setMobileMenuSearch('')}
+                    className="absolute right-2.5 top-2.5 text-neutral-400 hover:text-neutral-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 )}
-              />
-              {mobileMenuSearch && (
-                <button 
-                  onClick={() => setMobileMenuSearch('')}
-                  className="absolute right-2.5 top-2.5 text-neutral-400 hover:text-neutral-700"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Categorized List */}
@@ -1445,23 +1488,32 @@ export const Layout = () => {
                 ? "border-neutral-200/80 bg-white/80 text-neutral-600"
                 : "border-theme-200 bg-neutral-50 text-neutral-600"
           )}>
-            <span className="font-medium text-[11px]">
-              Daily Report Pro <span className="font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded">v3.2.0</span> · © 2026 Denuda
+            <span className="font-medium text-[11px] select-none">
+              Daily Report Pro{' '}
+              <span
+                onClick={handleSecretVersionTap}
+                className="font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.2 rounded cursor-default select-none"
+              >
+                v3.2.0
+              </span>{' '}
+              · © 2026 Denuda
             </span>
-            <button
-              onClick={() => {
-                setActiveTab('settings');
-                setIsMobileMenuSheetOpen(false);
-                setMobileMenuSearch('');
-              }}
-              className={cn(
-                "text-[11px] font-bold hover:underline flex items-center gap-1",
-                isUbuntuNav ? "text-[#E95420]" : "text-theme-700"
-              )}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Pengaturan & Hak Cipta</span>
-            </button>
+            {featureFlags.tab_settings !== false && (
+              <button
+                onClick={() => {
+                  setActiveTab('settings');
+                  setIsMobileMenuSheetOpen(false);
+                  setMobileMenuSearch('');
+                }}
+                className={cn(
+                  "text-[11px] font-bold hover:underline flex items-center gap-1",
+                  isUbuntuNav ? "text-[#E95420]" : "text-theme-700"
+                )}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Pengaturan & Hak Cipta</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1550,7 +1602,7 @@ export const Layout = () => {
           {/* Right Header Utilities: Alert Badges, PWA Install, Clock & Right-Aligned Mobile Menu Trigger */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 shrink-0">
             {/* Quick alert badge shortcut if items expired/low stock */}
-            {(nearExpiredCount > 0 || lowStockCount > 0) && (
+            {featureFlags.ui_header_alert_shortcut !== false && (nearExpiredCount > 0 || lowStockCount > 0) && (
               <button
                 onClick={() => setActiveTab(nearExpiredCount > 0 ? 'expired' : 'lowstock')}
                 className="flex items-center gap-1 px-2 py-1.5 sm:py-1 rounded-xl bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 text-[11px] sm:text-xs font-bold transition-all shadow-2xs active:scale-95 shrink-0"
@@ -1615,33 +1667,83 @@ export const Layout = () => {
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-4 md:p-5 lg:p-6 xl:p-8 relative">
           <div className="max-w-[1600px] 2xl:max-w-none mx-auto sm:h-full min-w-0">
-            <div className={cn("h-full", activeTab === 'dashboard' ? "block" : "hidden")}>
-              <Dashboard />
-            </div>
-            <div className={cn("h-full", activeTab === 'master' ? "block" : "hidden")}>
-              <MasterData />
-            </div>
-            <div className={cn("sm:h-full", activeTab === 'report' ? "block" : "hidden")}>
-              <DailyReport />
-            </div>
-            <div className={cn("h-full", activeTab === 'arrived' ? "block" : "hidden")}>
-              <ArrivedRecap />
-            </div>
-            <div className={cn("h-full", activeTab === 'stockout' ? "block" : "hidden")}>
-              <StockOut />
-            </div>
-            <div className={cn("h-full", activeTab === 'kosong' ? "block" : "hidden")}>
-              <KosongPabrikRecap />
-            </div>
-            <div className={cn("h-full", activeTab === 'lowstock' ? "block" : "hidden")}>
-              <LowStockRecap />
-            </div>
-            <div className={cn("h-full", activeTab === 'expired' ? "block" : "hidden")}>
-              <NearExpiredRecap />
-            </div>
-            <div className={cn("h-full", activeTab === 'settings' ? "block" : "hidden")}>
-              <SettingsView onNavigateTab={setActiveTab} isVisible={activeTab === 'settings'} />
-            </div>
+            {tabs.length === 0 ? (
+              <div className="h-full min-h-[260px] flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-white border border-theme-200 rounded-2xl p-6 text-center shadow-xs">
+                  <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+                  <h3 className="text-sm font-bold text-neutral-900">Semua Halaman Dinonaktifkan</h3>
+                  <p className="text-xs text-neutral-500 mt-1">
+                    Saat ini belum ada menu aktif yang ditampilkan pada aplikasi.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                {featureFlags.tab_dashboard !== false && (
+                  <div className={cn("h-full", activeTab === 'dashboard' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="Dashboard">
+                      <Dashboard />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_master !== false && (
+                  <div className={cn("h-full", activeTab === 'master' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="MasterData">
+                      <MasterData />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_report !== false && (
+                  <div className={cn("sm:h-full", activeTab === 'report' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="DailyReport">
+                      <DailyReport />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_arrived !== false && (
+                  <div className={cn("h-full", activeTab === 'arrived' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="ArrivedRecap">
+                      <ArrivedRecap />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_stockout !== false && (
+                  <div className={cn("h-full", activeTab === 'stockout' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="StockOut">
+                      <StockOut />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_kosong !== false && (
+                  <div className={cn("h-full", activeTab === 'kosong' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="KosongPabrik">
+                      <KosongPabrikRecap />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_lowstock !== false && (
+                  <div className={cn("h-full", activeTab === 'lowstock' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="LowStockRecap">
+                      <LowStockRecap />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_expired !== false && (
+                  <div className={cn("h-full", activeTab === 'expired' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="NearExpiredRecap">
+                      <NearExpiredRecap />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+                {featureFlags.tab_settings !== false && (
+                  <div className={cn("h-full", activeTab === 'settings' ? "block" : "hidden")}>
+                    <DevErrorBoundary boundaryName="SettingsView">
+                      <SettingsView onNavigateTab={setActiveTab} isVisible={activeTab === 'settings'} />
+                    </DevErrorBoundary>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
       </main>
@@ -1664,6 +1766,8 @@ export const Layout = () => {
         }}
         onCancel={() => setShowLocalSwitchPinModal(false)}
       />
+
+      <DeveloperModeModal />
     </div>
   );
 };

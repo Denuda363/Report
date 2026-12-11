@@ -19,9 +19,11 @@ import { DailyReportToolbar } from './daily-report/DailyReportToolbar';
 import { DailyReportForm, PendingReportItem } from './daily-report/DailyReportForm';
 import { OperationProgressModal } from './common/OperationProgressModal';
 import { Product, ReportEntry } from '../types';
+import { useAllFeatureFlags } from '../lib/devMode';
 
 export const DailyReport = () => {
   const { reports, products, suppliers, settings, addReport, addReportsBatch, updateReport, updateReportsBatch, deleteReport, deleteMultipleReports, deleteReportsByDateRange, updateProduct, updateProductsBatch, addSupplier, addProduct } = useAppContext();
+  const featureFlags = useAllFeatureFlags();
 
   // Mobile and responsive view mode
   const [mobileTab, setMobileTab] = useState<'list' | 'form'>('list');
@@ -1214,47 +1216,49 @@ export const DailyReport = () => {
     <div className="flex flex-col gap-3 sm:gap-4 sm:h-full">
       <div className="flex flex-col gap-4 sm:gap-5 sm:h-full items-stretch">
         {/* Floating Input Sales Form Modal (appears on button click without changing background layout) */}
-        <DailyReportForm
-          editingReportId={editingReportId}
-          date={date}
-          setDate={setDate}
-          productId={productId}
-          setProductId={setProductId}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          quantity={quantity}
-          setQuantity={setQuantity}
-          unit={unit}
-          setUnit={setUnit}
-          bottomStock={bottomStock}
-          setBottomStock={setBottomStock}
-          showBottomStockInput={showBottomStockInput}
-          setShowBottomStockInput={setShowBottomStockInput}
-          notes={notes}
-          setNotes={setNotes}
-          isWarningStock={isWarningStock}
-          setIsWarningStock={setIsWarningStock}
-          errorMsg={errorMsg}
-          setErrorMsg={setErrorMsg}
-          products={products}
-          suppliers={suppliers}
-          reports={reports}
-          pendingItems={pendingItems}
-          setPendingItems={setPendingItems}
-          isSavingAll={isSavingAll}
-          onSaveAll={handleSaveAll}
-          onAddReport={handleAddReport}
-          onAddToList={handleAddToList}
-          onCancelEdit={cancelEdit}
-          isFormCollapsed={isFormCollapsed}
-          setIsFormCollapsed={setIsFormCollapsed}
-          isFormFullscreen={isFormFullscreen}
-          setIsFormFullscreen={setIsFormFullscreen}
-          mobileTab={mobileTab}
-          setMobileTab={setMobileTab}
-          productSearchHistory={productSearchHistory}
-          setProductSearchHistory={setProductSearchHistory}
-        />
+        {featureFlags.report_quick_form !== false && (
+          <DailyReportForm
+            editingReportId={editingReportId}
+            date={date}
+            setDate={setDate}
+            productId={productId}
+            setProductId={setProductId}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            quantity={quantity}
+            setQuantity={setQuantity}
+            unit={unit}
+            setUnit={setUnit}
+            bottomStock={bottomStock}
+            setBottomStock={setBottomStock}
+            showBottomStockInput={showBottomStockInput}
+            setShowBottomStockInput={setShowBottomStockInput}
+            notes={notes}
+            setNotes={setNotes}
+            isWarningStock={isWarningStock}
+            setIsWarningStock={setIsWarningStock}
+            errorMsg={errorMsg}
+            setErrorMsg={setErrorMsg}
+            products={products}
+            suppliers={suppliers}
+            reports={reports}
+            pendingItems={pendingItems}
+            setPendingItems={setPendingItems}
+            isSavingAll={isSavingAll}
+            onSaveAll={handleSaveAll}
+            onAddReport={handleAddReport}
+            onAddToList={handleAddToList}
+            onCancelEdit={cancelEdit}
+            isFormCollapsed={isFormCollapsed}
+            setIsFormCollapsed={setIsFormCollapsed}
+            isFormFullscreen={isFormFullscreen}
+            setIsFormFullscreen={setIsFormFullscreen}
+            mobileTab={mobileTab}
+            setMobileTab={setMobileTab}
+            productSearchHistory={productSearchHistory}
+            setProductSearchHistory={setProductSearchHistory}
+          />
+        )}
 
       {/* Reports Data Container (Always intact & unchanged) */}
       <div className={isFullScreen 
@@ -1285,24 +1289,26 @@ export const DailyReport = () => {
 
           <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
             {/* Floating Input Sales Baru Trigger Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsFormCollapsed(false);
-                setMobileTab('form');
-              }}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold bg-theme-600 hover:bg-theme-700 text-white transition-all shadow-sm active:scale-95 whitespace-nowrap"
-              title="Buka Form Input Sales Baru (Melayang)"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="sm:hidden">{editingReportId ? 'Edit Data' : 'Input Baru'}</span>
-              <span className="hidden sm:inline">{editingReportId ? 'Edit Data Sales' : 'Input Sales Baru'}</span>
-              {pendingItems.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-white/25 text-white text-[10px] font-black">
-                  {pendingItems.length}
-                </span>
-              )}
-            </button>
+            {featureFlags.report_quick_form !== false && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFormCollapsed(false);
+                  setMobileTab('form');
+                }}
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold bg-theme-600 hover:bg-theme-700 text-white transition-all shadow-sm active:scale-95 whitespace-nowrap"
+                title="Buka Form Input Sales Baru (Melayang)"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">{editingReportId ? 'Edit Data' : 'Input Baru'}</span>
+                <span className="hidden sm:inline">{editingReportId ? 'Edit Data Sales' : 'Input Sales Baru'}</span>
+                {pendingItems.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-white/25 text-white text-[10px] font-black">
+                    {pendingItems.length}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* View Mode Toggle (Auto / Table / Cards) */}
             <div className="flex items-center bg-white border border-theme-200 p-0.5 sm:p-1 rounded-xl shadow-2xs text-[11px] sm:text-xs">
@@ -1362,19 +1368,21 @@ export const DailyReport = () => {
         </div>
 
         {/* Stats Ribbon */}
-        <DailyReportStats
-          totalCount={stats.totalCount}
-          totalVolume={stats.totalVolume}
-          arrivedCount={stats.arrivedCount}
-          kosongPabrikCount={stats.kosongPabrikCount}
-          warningCount={stats.warningCount}
-          zeroStockCount={stats.zeroStockCount}
-          checkedCount={stats.checkedCount}
-          checkedFilter={checkedFilter}
-          onToggleCheckedFilter={handleToggleCheckedFilter}
-          isZeroStockFilterActive={showZeroStockOnly}
-          onToggleZeroStockFilter={() => setShowZeroStockOnly(prev => !prev)}
-        />
+        {featureFlags.report_stats_cards !== false && (
+          <DailyReportStats
+            totalCount={stats.totalCount}
+            totalVolume={stats.totalVolume}
+            arrivedCount={stats.arrivedCount}
+            kosongPabrikCount={stats.kosongPabrikCount}
+            warningCount={stats.warningCount}
+            zeroStockCount={stats.zeroStockCount}
+            checkedCount={stats.checkedCount}
+            checkedFilter={checkedFilter}
+            onToggleCheckedFilter={handleToggleCheckedFilter}
+            isZeroStockFilterActive={showZeroStockOnly}
+            onToggleZeroStockFilter={() => setShowZeroStockOnly(prev => !prev)}
+          />
+        )}
 
         {/* Toolbar & Filters */}
         <DailyReportToolbar

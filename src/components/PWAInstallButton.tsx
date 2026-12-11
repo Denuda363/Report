@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { Download, Smartphone } from 'lucide-react';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const PWAInstallButton: React.FC = () => {
+  const isPwaButtonEnabled = useFeatureFlag('ui_pwa_install_button');
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
-  // If already running as an installed PWA, hide the button
-  if (isInstalled) {
+  // If disabled by dev flag or already running as an installed PWA, hide the button
+  if (!isPwaButtonEnabled || isInstalled) {
     return null;
   }
 

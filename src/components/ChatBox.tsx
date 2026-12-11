@@ -6,9 +6,11 @@ import { ChatMessage, ChatUser } from '../types';
 
 import { isFirebaseDb } from '../lib/dbAdapter';
 import { useAppContext } from '../store/AppContext';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const ChatBox = () => {
-  if (!isFirebaseDb()) return null; // Nonaktifkan chat Firestore jika menggunakan Supabase atau Local DB
+  const isChatEnabled = useFeatureFlag('ui_chatbox');
+  if (!isChatEnabled || !isFirebaseDb()) return null; // Nonaktifkan chat Firestore jika fitur dimatikan atau menggunakan Supabase/Local DB
   return <ChatBoxInner />;
 };
 

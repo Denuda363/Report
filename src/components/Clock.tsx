@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAppContext } from '../store/AppContext';
 import { ClockStyle } from '../types';
 import { getRecommendedClockStyleForTheme } from '../lib/clockStyles';
+import { useFeatureFlag } from '../lib/devMode';
 
 export interface ClockProps {
   previewStyle?: ClockStyle;
@@ -10,6 +11,7 @@ export interface ClockProps {
 
 export const Clock: React.FC<ClockProps> = ({ previewStyle, compactPreview = false }) => {
   const { settings } = useAppContext();
+  const isHeaderClockEnabled = useFeatureFlag('ui_header_clock');
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
@@ -18,6 +20,10 @@ export const Clock: React.FC<ClockProps> = ({ previewStyle, compactPreview = fal
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  if (!previewStyle && !isHeaderClockEnabled) {
+    return null;
+  }
 
   const activeStyle: ClockStyle =
     previewStyle || settings.clockStyle || getRecommendedClockStyleForTheme(settings.theme);

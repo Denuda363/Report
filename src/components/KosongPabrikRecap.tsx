@@ -6,9 +6,11 @@ import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHist
 import { PreviousSearchSection } from './PreviousSearchSection';
 import { FloatingFormModal } from './common/FloatingFormModal';
 import { cn } from '../lib/utils';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const KosongPabrikRecap = () => {
   const { products, suppliers, updateProduct, addProduct, reports, updateReport } = useAppContext();
+  const allowToggleRestore = useFeatureFlag('kosong_toggle_restore');
 
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -609,13 +611,15 @@ export const KosongPabrikRecap = () => {
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
-                        <button 
-                          onClick={() => handleRemoveKosong(p)}
-                          className="text-theme-600-text hover:text-rose-500 hover:bg-rose-50 p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg transition-colors"
-                          title="Hapus dari daftar"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {allowToggleRestore && (
+                          <button 
+                            onClick={() => handleRemoveKosong(p)}
+                            className="text-theme-600-text hover:text-rose-500 hover:bg-rose-50 p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg transition-colors"
+                            title="Hapus dari daftar"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                     

@@ -5,11 +5,14 @@
 
 import { AppProvider } from './store/AppContext';
 import { Layout } from './components/Layout';
+import { DevErrorBoundary } from './components/DevErrorBoundary';
 
 export default function App() {
   return (
-    <AppProvider>
-      <Layout />
-    </AppProvider>
+    <DevErrorBoundary boundaryName="AppRoot">
+      <AppProvider>
+        <Layout />
+      </AppProvider>
+    </DevErrorBoundary>
   );
 }

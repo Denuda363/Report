@@ -1,12 +1,14 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { useAppContext } from '../store/AppContext';
 import { AlertTriangle, Download, Search, X } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { exportStyledExcelWorkbook } from '../lib/excel';
 import { getLastSearchQuery, setLastSearchQuery, addSearchHistory, getSearchHistory, clearSearchHistory } from '../lib/searchHistory';
 import { PreviousSearchSection } from './PreviousSearchSection';
+import { useFeatureFlag } from '../lib/devMode';
 
 export const LowStockRecap = () => {
   const { products, suppliers } = useAppContext();
+  const allowExportExcel = useFeatureFlag('lowstock_export_excel');
   
   const [searchQuery, setSearchQuery] = useState('');
   const [isTypingNew, setIsTypingNew] = useState(false);
@@ -147,24 +149,23 @@ export const LowStockRecap = () => {
     return grouped;
   }, [lowStockProducts, suppliers, searchQuery]);
 
-  const handleExportExcel = () => {
-    const wsData = [];
-    
-    // Header
-    wsData.push(['Supplier Utama', 'Produk', 'Sisa Stok', 'Batas Minimum', 'Kategori', 'Lokasi', 'Alternatif Supplier']);
-    
+  const handleExportExcel = async () => {
+    const rows: (string | number | null)[][] = [];
+    let rowNumber = 1;
+
     Object.entries(lowStockData as Record<string, any[]>).forEach(([supplierId, prods]) => {
       const supplierName = suppliers.find(s => s.id === supplierId)?.name || 'Unknown Supplier';
       prods.forEach(p => {
         const altSuppliers = (p.alternativeSupplierIds || [])
           .map(altId => suppliers.find(s => s.id === altId)?.name || altId)
           .join(', ');
-        
-        wsData.push([
+
+        rows.push([
+          rowNumber++,
           supplierName,
           p.name,
-          p.stock,
-          p.bottomStock,
+          p.stock ?? 0,
+          p.bottomStock ?? 0,
           p.category || '-',
           p.location || '-',
           altSuppliers || '-'
@@ -172,10 +173,24 @@ export const LowStockRecap = () => {
       });
     });
 
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Stok Menipis');
-    XLSX.writeFile(wb, 'Rekap_Stok_Menipis.xlsx');
+    await exportStyledExcelWorkbook('Rekap_Stok_Menipis', [
+      {
+        sheetName: 'Stok Menipis',
+        tableName: 'TabelStokMenipis',
+        headerColorArgb: 'FFB45309',
+        columns: [
+          { header: 'No', width: 7, align: 'center', filterButton: false },
+          { header: 'Supplier Utama', width: 24, align: 'left' },
+          { header: 'Produk', width: 30, align: 'left' },
+          { header: 'Sisa Stok', width: 12, align: 'center' },
+          { header: 'Batas Minimum', width: 15, align: 'center' },
+          { header: 'Kategori', width: 18, align: 'left' },
+          { header: 'Lokasi', width: 14, align: 'center' },
+          { header: 'Alternatif Supplier', width: 26, align: 'left' }
+        ],
+        rows
+      }
+    ]);
   };
 
   const handleExportTxt = () => {
@@ -227,13 +242,15 @@ export const LowStockRecap = () => {
             <p className="text-xs sm:text-sm text-theme-600-text mt-1">Daftar produk dengan stok kurang dari batas minimum (Bottom Stock)</p>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button 
-              onClick={handleExportExcel}
-              disabled={!hasData}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-theme-900 text-white rounded-xl hover:bg-theme-800 transition-colors disabled:opacity-50 text-sm font-bold"
-            >
-              <Download className="w-4 h-4" /> Excel
-            </button>
+            {allowExportExcel && (
+              <button 
+                onClick={handleExportExcel}
+                disabled={!hasData}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-theme-900 text-white rounded-xl hover:bg-theme-800 transition-colors disabled:opacity-50 text-sm font-bold"
+              >
+                <Download className="w-4 h-4" /> Excel
+              </button>
+            )}
             <button 
               onClick={handleExportTxt}
               disabled={!hasData}

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { ReportEntry, Product, Supplier } from '../../types';
 import { cn } from '../../lib/utils';
+import { useFeatureFlag } from '../../lib/devMode';
 
 interface DailyReportCardsProps {
   reports: ReportEntry[];
@@ -30,6 +31,8 @@ export const DailyReportCards: React.FC<DailyReportCardsProps> = ({
   onKosongPabrikChange,
   className
 }) => {
+  const allowInlineEdit = useFeatureFlag('report_inline_edit');
+  const allowArrivedToggle = useFeatureFlag('arrived_checklist_toggle');
   return (
     <div className={cn("grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-3", className)}>
       {reports.map((r) => {
@@ -83,29 +86,31 @@ export const DailyReportCards: React.FC<DailyReportCardsProps> = ({
                   {r.quantity}
                   <span className="ml-1 text-[10px] font-normal opacity-80">{product?.unit || 'pcs'}</span>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onUpdateReport({
-                    ...r,
-                    isChecked: !r.isChecked,
-                    checkedAt: !r.isChecked ? Date.now() : null
-                  })}
-                  className={cn(
-                    "min-w-[36px] min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer",
-                    r.isChecked
-                      ? "bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white"
-                      : "bg-white border-neutral-300 text-neutral-600 hover:border-emerald-400 hover:text-emerald-700"
-                  )}
-                  title={r.isChecked ? 'Sudah Dicek (Klik untuk batal)' : 'Tandai Sudah Dicek'}
-                  aria-label={r.isChecked ? 'Sudah Dicek' : 'Tandai Sudah Dicek'}
-                >
-                  {r.isChecked ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <Square className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                  )}
-                  <span className="hidden sm:inline">{r.isChecked ? 'Dicek' : 'Cek'}</span>
-                </button>
+                {allowInlineEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateReport({
+                      ...r,
+                      isChecked: !r.isChecked,
+                      checkedAt: !r.isChecked ? Date.now() : null
+                    })}
+                    className={cn(
+                      "min-w-[36px] min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer",
+                      r.isChecked
+                        ? "bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white"
+                        : "bg-white border-neutral-300 text-neutral-600 hover:border-emerald-400 hover:text-emerald-700"
+                    )}
+                    title={r.isChecked ? 'Sudah Dicek (Klik untuk batal)' : 'Tandai Sudah Dicek'}
+                    aria-label={r.isChecked ? 'Sudah Dicek' : 'Tandai Sudah Dicek'}
+                  >
+                    {r.isChecked ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Square className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                    )}
+                    <span className="hidden sm:inline">{r.isChecked ? 'Dicek' : 'Cek'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -117,90 +122,94 @@ export const DailyReportCards: React.FC<DailyReportCardsProps> = ({
             )}
 
             {/* Compact Single-Row Status Toggles */}
-            <div className="grid grid-cols-4 gap-1 sm:gap-1.5">
-              {/* Sudah Order */}
-              <button
-                type="button"
-                onClick={() => onUpdateReport({ ...r, isOrdered: !r.isOrdered })}
-                className={cn(
-                  "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
-                  r.isOrdered
-                    ? "bg-blue-50 border-blue-200 text-blue-700 font-bold"
-                    : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
-                )}
-              >
-                {r.isOrdered ? (
-                  <CheckSquare className="w-3 h-3 text-blue-600 shrink-0" />
-                ) : (
-                  <Square className="w-3 h-3 text-neutral-400 shrink-0" />
-                )}
-                <span className="sm:hidden">Order</span>
-                <span className="hidden sm:inline truncate">Sudah Order</span>
-              </button>
+            {allowInlineEdit && (
+              <div className="grid grid-cols-4 gap-1 sm:gap-1.5">
+                {/* Sudah Order */}
+                <button
+                  type="button"
+                  onClick={() => onUpdateReport({ ...r, isOrdered: !r.isOrdered })}
+                  className={cn(
+                    "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
+                    r.isOrdered
+                      ? "bg-blue-50 border-blue-200 text-blue-700 font-bold"
+                      : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
+                  )}
+                >
+                  {r.isOrdered ? (
+                    <CheckSquare className="w-3 h-3 text-blue-600 shrink-0" />
+                  ) : (
+                    <Square className="w-3 h-3 text-neutral-400 shrink-0" />
+                  )}
+                  <span className="sm:hidden">Order</span>
+                  <span className="hidden sm:inline truncate">Sudah Order</span>
+                </button>
 
-              {/* Sudah Datang */}
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateReport({
-                    ...r,
-                    isArrived: !r.isArrived,
-                    arrivedAt: !r.isArrived ? Date.now() : r.arrivedAt
-                  })
-                }
-                className={cn(
-                  "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
-                  r.isArrived
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-700 font-bold"
-                    : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
+                {/* Sudah Datang */}
+                {allowArrivedToggle && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateReport({
+                        ...r,
+                        isArrived: !r.isArrived,
+                        arrivedAt: !r.isArrived ? Date.now() : r.arrivedAt
+                      })
+                    }
+                    className={cn(
+                      "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
+                      r.isArrived
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-700 font-bold"
+                        : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
+                    )}
+                  >
+                    <PackageCheck
+                      className={cn('w-3 h-3 shrink-0', r.isArrived ? 'text-emerald-600' : 'text-neutral-400')}
+                    />
+                    <span className="sm:hidden">Datang</span>
+                    <span className="hidden sm:inline truncate">Sudah Datang</span>
+                  </button>
                 )}
-              >
-                <PackageCheck
-                  className={cn('w-3 h-3 shrink-0', r.isArrived ? 'text-emerald-600' : 'text-neutral-400')}
-                />
-                <span className="sm:hidden">Datang</span>
-                <span className="hidden sm:inline truncate">Sudah Datang</span>
-              </button>
 
-              {/* Kosong Pabrik */}
-              <button
-                type="button"
-                onClick={() => onKosongPabrikChange(r, !r.isKosongPabrik)}
-                className={cn(
-                  "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
-                  r.isKosongPabrik
-                    ? "bg-rose-50 border-rose-200 text-rose-700 font-bold"
-                    : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
-                )}
-              >
-                <Factory
-                  className={cn('w-3 h-3 shrink-0', r.isKosongPabrik ? 'text-rose-600' : 'text-neutral-400')}
-                />
-                <span className="sm:hidden">Kosong</span>
-                <span className="hidden sm:inline truncate">Kosong Pabrik</span>
-              </button>
+                {/* Kosong Pabrik */}
+                <button
+                  type="button"
+                  onClick={() => onKosongPabrikChange(r, !r.isKosongPabrik)}
+                  className={cn(
+                    "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
+                    r.isKosongPabrik
+                      ? "bg-rose-50 border-rose-200 text-rose-700 font-bold"
+                      : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
+                  )}
+                >
+                  <Factory
+                    className={cn('w-3 h-3 shrink-0', r.isKosongPabrik ? 'text-rose-600' : 'text-neutral-400')}
+                  />
+                  <span className="sm:hidden">Kosong</span>
+                  <span className="hidden sm:inline truncate">Kosong Pabrik</span>
+                </button>
 
-              {/* Warning Stok */}
-              <button
-                type="button"
-                onClick={() => onUpdateReport({ ...r, isWarningStock: !r.isWarningStock })}
-                className={cn(
-                  "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
-                  r.isWarningStock
-                    ? "bg-amber-50 border-amber-200 text-amber-700 font-bold"
-                    : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
-                )}
-              >
-                <AlertCircle
-                  className={cn('w-3 h-3 shrink-0', r.isWarningStock ? 'text-amber-600' : 'text-neutral-400')}
-                />
-                <span className="sm:hidden">Warn</span>
-                <span className="hidden sm:inline truncate">Warning Stok</span>
-              </button>
-            </div>
+                {/* Warning Stok */}
+                <button
+                  type="button"
+                  onClick={() => onUpdateReport({ ...r, isWarningStock: !r.isWarningStock })}
+                  className={cn(
+                    "flex items-center justify-center gap-1 py-1.5 px-1 sm:px-2 rounded-lg text-[10px] sm:text-xs font-semibold border transition-all active:scale-95 whitespace-nowrap",
+                    r.isWarningStock
+                      ? "bg-amber-50 border-amber-200 text-amber-700 font-bold"
+                      : "bg-white border-neutral-200 text-neutral-500 hover:bg-neutral-50"
+                  )}
+                >
+                  <AlertCircle
+                    className={cn('w-3 h-3 shrink-0', r.isWarningStock ? 'text-amber-600' : 'text-neutral-400')}
+                  />
+                  <span className="sm:hidden">Warn</span>
+                  <span className="hidden sm:inline truncate">Warning Stok</span>
+                </button>
+              </div>
+            )}
 
             {/* Order Ulang Section */}
-            {r.isArrived && (
+            {allowInlineEdit && r.isArrived && (
               <div className="bg-amber-50/60 p-2 rounded-xl border border-amber-200 flex flex-col gap-1.5">
                 <label className="flex items-center gap-2 cursor-pointer text-[11px] sm:text-xs font-semibold text-amber-900">
                   <input
@@ -240,43 +249,46 @@ export const DailyReportCards: React.FC<DailyReportCardsProps> = ({
                 <input
                   type="number"
                   min="0"
+                  disabled={!allowInlineEdit}
                   defaultValue={product?.bottomStock ?? ''}
                   onBlur={(e) => {
-                    if (product) {
+                    if (product && allowInlineEdit) {
                       const val = e.target.value === '' ? undefined : Number(e.target.value);
                       if (val !== product.bottomStock) {
                         onUpdateProduct({ ...product, bottomStock: val });
                       }
                     }
                   }}
-                  className="w-12 sm:w-14 px-1.5 py-0.5 text-xs border border-theme-200 rounded-lg bg-theme-50/40 focus:bg-white focus:ring-2 focus:ring-theme-500 outline-none text-center font-bold text-theme-900 tabular-nums"
+                  className="w-12 sm:w-14 px-1.5 py-0.5 text-xs border border-theme-200 rounded-lg bg-theme-50/40 focus:bg-white focus:ring-2 focus:ring-theme-500 outline-none text-center font-bold text-theme-900 tabular-nums disabled:bg-neutral-100 disabled:text-neutral-500"
                   placeholder="0"
                 />
                 <span className="text-[11px] text-theme-400 truncate">{product?.unit || 'pcs'}</span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onEdit(r)}
-                  className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 active:scale-95 transition-all flex items-center gap-1"
-                >
-                  <Edit2 className="w-3 h-3 text-neutral-500" />
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm(`Hapus catatan laporan untuk ${product?.name || 'item ini'}?`)) {
-                      onDelete(r.id);
-                    }
-                  }}
-                  className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 active:scale-95 transition-all flex items-center gap-1"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span className="hidden sm:inline">Hapus</span>
-                </button>
-              </div>
+              {allowInlineEdit && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(r)}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 active:scale-95 transition-all flex items-center gap-1"
+                  >
+                    <Edit2 className="w-3 h-3 text-neutral-500" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Hapus catatan laporan untuk ${product?.name || 'item ini'}?`)) {
+                        onDelete(r.id);
+                      }
+                    }}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 active:scale-95 transition-all flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span className="hidden sm:inline">Hapus</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         );
